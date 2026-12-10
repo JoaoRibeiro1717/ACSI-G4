@@ -3,3 +3,5 @@ target/
 .vscode/
 *.iml
 .env
+# Relatório (Word/PDF): fica fora do repositório
+docs/Relatorio*

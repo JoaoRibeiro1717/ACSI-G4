@@ -1,0 +1,82 @@
+@startuml 03-p4-imprevistos-atividade
+' Componente do deployment: (P4) Imprevistos e Postes – {O3.2.1.c}
+' Como o GeradorAvisos decide o que cada paragem mostra (prever + gerar)
+title (P4) Imprevistos e Postes – {O3.2.1.c}\nComo se decide o que cada paragem mostra (GeradorAvisos)
+skinparam shadowing false
+
+start
+:Ocorrência: linha, sentido, local (paragem i ou troço i..j),
+tipo, atraso, âmbito, início e fim (ms);
+:percurso = paragens da linha nesse sentido, pela ordem;
+:i = posição do local no percurso
+j = fim do troço (só no corte de via), senão j = i;
+
+if (âmbito?) then (VIAGEM)
+  :viagens = só a viagem escolhida
+  (hora de partida, no dia em que ainda não chegou ao fim);
+else (PERÍODO)
+  :viagens = as partidas de ontem, hoje e amanhã
+  cuja passagem no local (paragem i) fica entre o início e o fim;
+endif
+
+while (há mais paragens k no percurso?) is (sim)
+  if (tipo?) then (ATRASO)
+    if (k >= i?) then (sim)
+      :ATRASADO;
+    else (não)
+      :SEM_ALTERACAO;
+    endif
+  elseif (tipo?) then (DESVIO)
+    if (k < i?) then (sim)
+      :SEM_ALTERACAO;
+    elseif (atraso > 0?) then (sim)
+      :ATRASADO;
+    else (não)
+      :AVISO (só mensagem);
+    endif
+  elseif (tipo?) then (CORTE_VIA)
+    if (i <= k <= j?) then (sim)
+      :SEM_SERVICO;
+    elseif (k > j e atraso > 0?) then (sim)
+      :ATRASADO;
+    else (não)
+      :SEM_ALTERACAO;
+    endif
+  else (PARAGEM_SUPRIMIDA)
+    if (k = i?) then (sim)
+      :SEM_SERVICO;
+    else (não)
+      :SEM_ALTERACAO;
+    endif
+  endif
+
+  if (efeito = SEM_ALTERACAO?) then (sim)
+    :paragem antes do local ou fora do efeito
+    não recebe aviso;
+  else (não)
+    if (ação = ENCERRADO?) then (sim)
+      :AvisoPoste NORMALIZADO
+      "serviço normalizado", sem passagens;
+    else (CRIADO)
+      :para cada viagem afetada
+      prevista = partida + minutos até à paragem k
+      nova = prevista + atraso (ATRASADO), igual (AVISO)
+      ou "sem serviço" (SEM_SERVICO);
+      :guarda só as passagens que ainda não aconteceram;
+      :mensagem: viagem "o autocarro das HH:MM ..."
+      ou período "... Até às HH:MM.";
+      if (ficou alguma passagem?) then (sim)
+        :AvisoPoste para o poste k
+        (efeito, mensagem, passagens);
+      else (não)
+        :não recebe aviso
+        (a passagem afetada já aconteceu);
+      endif
+    endif
+  endif
+endwhile (não)
+
+:lista de AvisoPoste
+(1 por poste afetado, para o Splitter da R2);
+stop
+@enduml

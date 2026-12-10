@@ -1,0 +1,121 @@
+@startuml 05-topicos-classes
+' Componente do deployment: Tópicos de Eventos (Pipes, DC02) – Broker «Kafka Cluster»
+title Tópicos de Eventos (DC02) – mensagens que circulam nos tópicos\nDiagrama de classes
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+hide empty members
+
+package "Tópicos de Eventos (DC02)" {
+  class "pmpu.incidentes" as TI <<tópico Kafka>> {
+    chave = linhaId
+    partições = 3
+    retenção = 7 dias
+  }
+  class "pmpu.postes.avisos" as TA <<tópico Kafka>> {
+    chave = posteId
+    partições = 3
+    retenção = 1 dia
+  }
+  class "pmpu.auditoria" as TU <<tópico Kafka>> {
+    chave = (nenhuma)
+    partições = 3
+    retenção = 7 dias
+  }
+  class "pmpu.erros" as TE <<tópico Kafka>> {
+    chave = (nenhuma)
+    partições = 3
+    retenção = 30 dias
+  }
+}
+
+package "Mensagens (JSON)" {
+  class EventoIncidente <<record>> {
+    eventId : String
+    acao : Acao
+    incidenteId : String
+    linhaId : String
+    sentido : Sentido
+    posteId : String
+    posteFimId : String
+    tipo : TipoIncidente
+    atrasoMin : int
+    descricao : String
+    ambito : Ambito
+    partida : String
+    autocarro : String
+    inicio : long
+    fim : long
+    tecnico : String
+    municipio : String
+    criadoEm : long
+  }
+  class AvisoPoste <<record>> {
+    avisoId : String
+    eventId : String
+    posteId : String
+    incidenteId : String
+    linhaId : String
+    sentido : Sentido
+    destino : String
+    acao : String
+    tipo : String
+    efeito : Efeito
+    mensagem : String
+    atrasoMin : int
+    ambito : Ambito
+    partida : String
+    autocarro : String
+    inicio : long
+    fim : long
+    passagens : List<Passagem>
+    criadoEm : long
+    geradoEm : long
+  }
+  class Passagem <<record>> {
+    horaPrevista : String
+    novaHora : String
+  }
+  class EventoAuditoria <<record>> {
+    acao : String
+    autor : String
+    municipio : String
+    alvo : String
+    resultado : String
+    detalhes : String
+    timestamp : long
+  }
+  class ErroDLC <<JSON>> {
+    erro : String = "MENSAGEM_REJEITADA"
+    motivo : String
+    rotaOrigem : String
+    mensagemOriginal : String
+    timestamp : long
+  }
+  enum Acao {
+    CRIADO
+    ENCERRADO
+  }
+  enum Efeito {
+    ATRASADO
+    SEM_SERVICO
+    AVISO
+    NORMALIZADO
+  }
+  enum Ambito {
+    VIAGEM
+    PERIODO
+  }
+}
+
+TI o-- "0..*" EventoIncidente : transporta
+TA o-- "0..*" AvisoPoste : transporta
+TU o-- "0..*" EventoAuditoria : transporta
+TE o-- "0..*" ErroDLC : transporta
+EventoIncidente --> Acao
+EventoIncidente --> Ambito
+AvisoPoste --> Efeito
+AvisoPoste --> Ambito
+AvisoPoste *-- "0..*" Passagem
+AvisoPoste ..> EventoIncidente : avisoId = eventId + ":" + posteId
+ErroDLC ..> EventoIncidente : mensagemOriginal
+@enduml

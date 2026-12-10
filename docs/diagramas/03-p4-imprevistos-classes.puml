@@ -1,0 +1,172 @@
+@startuml 03-p4-imprevistos-classes
+' Componente do deployment: (P4) Imprevistos e Postes
+' Objeto 4SRS: {O3.2.1.c} Controlador de Imprevistos e Postes Informativos (dados em {O3.2.1.d})
+title (P4) Imprevistos e Postes – {O3.2.1.c} Controlador de Imprevistos e Postes Informativos\nDiagrama de classes
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+hide empty members
+
+interface IncidenteService <<Subject>> {
+}
+note top of IncidenteService : (P7) Protection Proxy
+
+package "(P4) Imprevistos e Postes {O3.2.1.c}" {
+  class IncidenteServiceImpl <<RealSubject>> {
+    + SISTEMA : String = "sistema"
+    - repositorio : IncidenteRepository
+    - rede : RedeService
+    - gerador : GeradorAvisos
+    - producer : ProducerTemplate
+    - auditoria : AuditoriaService
+    + registar(PedidoIncidente) : Incidente
+    + encerrar(incidenteId, tecnico) : Incidente
+    - publicar(Incidente, Acao)
+  }
+
+  class EncerramentoAutomatico {
+    - repositorio : IncidenteRepository
+    - servicoReal : IncidenteServiceImpl
+    - relogio : Clock
+    + encerrarTerminados()
+  }
+  note bottom of EncerramentoAutomatico : @Scheduled de 15 em 15 s:\nencerra os ativos com fim ≤ agora
+
+  class GeradorAvisos {
+    + ATRASO_MAXIMO_MIN : int = 240
+    + PERIODO_MAXIMO_MIN : int = 720
+    - rede : RedeService
+    - relogio : Clock
+    + ocorrencia(PedidoIncidente) : Ocorrencia
+    + validar(Ocorrencia)
+    + validarEvento(EventoIncidente) : EventoIncidente
+    + prever(Ocorrencia) : Previsao
+    - viagensAfetadas(Ocorrencia, minutosAteAoLocal) : List<LocalDateTime>
+    ~ {static} efeito(tipo, atrasoMin, k, i, j) : Efeito
+    - texto(...) : String
+    + gerar(EventoIncidente) : List<AvisoPoste>
+    + avisosAtivos(Incidente) : List<AvisoPoste>
+    + avisoAtivo(posteId, Incidente) : Optional<AvisoPoste>
+  }
+  note right of GeradorAvisos
+    A regra do cenário num só sítio:
+    usada na pré-visualização, na rota R2
+    e no estado enviado a um poste que religa.
+  end note
+
+  class Ocorrencia <<record>> {
+    linhaId : String
+    sentido : Sentido
+    posteId, posteFimId : String
+    tipo : TipoIncidente
+    atrasoMin : int
+    descricao : String
+    ambito : Ambito
+    partida, autocarro : String
+    inicio, fim : long
+    + {static} de(EventoIncidente) : Ocorrencia
+    + {static} de(Incidente) : Ocorrencia
+  }
+
+  class Previsao <<record>> {
+    linhaId, destino : String
+    sentido : Sentido
+    ambito : Ambito
+    inicio, fim : long
+    paragens : List<ImpactoPoste>
+  }
+  class ImpactoPoste <<record>> {
+    posteId, nome : String
+    ordem : int
+    efeito : Efeito
+    mensagem : String
+    passagens : List<Passagem>
+  }
+  class Passagem <<record>> {
+    horaPrevista : String
+    novaHora : String
+  }
+  enum Efeito {
+    SEM_ALTERACAO
+    ATRASADO
+    SEM_SERVICO
+    AVISO
+    NORMALIZADO
+  }
+  enum Ambito {
+    VIAGEM
+    PERIODO
+  }
+
+  class RedeService {
+    + percurso(linhaId, sentido) : List<LinhaParagem>
+    + partidas(linhaId, sentido) : List<LocalTime>
+    + destino(linhaId, sentido) : String
+    + nomePoste(posteId) : String
+    + autocarro(matricula) : Optional<Autocarro>
+    + horasPassagem(linhaId, sentido, posteId) : List<LocalTime>
+  }
+}
+
+package "Dados de Condicionamentos e Avisos de Paragem {O3.2.1.d}" {
+  class Incidente <<Entity>> {
+    id : String
+    linhaId : String
+    sentido : Sentido
+    posteId, posteFimId : String
+    tipo : TipoIncidente
+    atrasoMin : int
+    descricao : String
+    ambito : Ambito
+    partida, autocarro : String
+    inicio, fim : Long
+    tecnico, municipio : String
+    ativo : boolean
+    criadoEm : long
+    encerradoEm : Long
+    + encerrar(quando)
+  }
+  interface IncidenteRepository <<JpaRepository>> {
+    + findByAtivoTrueOrderByCriadoEmAsc()
+    + findByAtivoTrueAndLinhaIdIn(linhas)
+    + findByAtivoTrueAndFimLessThanEqual(agora)
+  }
+}
+
+package "Horários e paragens {O2.1.1.d}" {
+  class LinhaParagem <<Entity>> {
+    linhaId : String
+    sentido : Sentido
+    ordem : int
+    posteId : String
+    minutosDesdePartida : int
+  }
+  class Partida <<Entity>> {
+    linhaId : String
+    sentido : Sentido
+    horaPartida : LocalTime
+  }
+  class Autocarro <<Entity>> {
+    matricula : String
+    linhaId : String
+    operador : String
+  }
+}
+
+IncidenteServiceImpl ..|> IncidenteService
+IncidenteServiceImpl --> GeradorAvisos : ocorrencia + validar
+IncidenteServiceImpl --> IncidenteRepository : save
+IncidenteServiceImpl ..> Incidente : cria / encerra
+EncerramentoAutomatico --> IncidenteRepository
+EncerramentoAutomatico --> IncidenteServiceImpl : encerrar(id, "sistema")
+GeradorAvisos --> RedeService
+GeradorAvisos ..> Ocorrencia
+GeradorAvisos ..> Previsao : cria
+Previsao *-- "1..*" ImpactoPoste
+ImpactoPoste *-- "0..*" Passagem
+ImpactoPoste --> Efeito
+Ocorrencia --> Ambito
+IncidenteRepository ..> Incidente
+RedeService ..> LinhaParagem
+RedeService ..> Partida
+RedeService ..> Autocarro
+@enduml

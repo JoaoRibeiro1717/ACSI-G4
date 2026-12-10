@@ -1,0 +1,108 @@
+@startuml 02-p7-rbac-auditoria-classes
+' Componente do deployment: (P7) Admin, RBAC e Logs
+' Objetos 4SRS: {O6.1.1.c} Controlador de Entidades, Acessos e Permissões (RBAC) · {O6.2.c} Controlador de Auditorias e Logs
+title (P7) Admin, RBAC e Logs – {O6.1.1.c} {O6.2.c}\nDiagrama de classes (padrão Protection Proxy)
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+hide empty members
+
+class IncidenteController <<Client>> {
+}
+note top of IncidenteController : Painel Técnico {O3.2.1.i}
+
+package "(P7) Admin, RBAC e Logs" {
+  package "{O6.1.1.c} Controlador de Entidades, Acessos e Permissões (RBAC)" {
+    interface IncidenteService <<Subject>> {
+      + registar(PedidoIncidente) : Incidente
+      + encerrar(incidenteId, tecnico) : Incidente
+    }
+    class RbacProtectionProxy <<Proxy>> {
+      - servicoReal : IncidenteServiceImpl
+      - repositorio : IncidenteRepository
+      - rede : RedeService
+      - auditoria : AuditoriaService
+      + registar(PedidoIncidente) : Incidente
+      + encerrar(incidenteId, tecnico) : Incidente
+      - verificarJurisdicao(username, linhaId)
+    }
+    note right of RbacProtectionProxy
+      @Primary: quem pede um IncidenteService
+      recebe sempre o proxy.
+      Regra (RNF09): o técnico só altera linhas
+      com pelo menos uma paragem no seu concelho.
+    end note
+    class AcessoNegadoException {
+    }
+  }
+
+  package "{O6.2.c} Controlador de Auditorias e Logs" {
+    class AuditoriaService {
+      - producer : ProducerTemplate
+      + registar(acao, autor, municipio, alvo, resultado, detalhes)
+    }
+    class AuditoriaController <<RestController>> {
+      + ultimos() : List<RegistoAuditoria>
+    }
+    note bottom of AuditoriaController : GET /api/auditoria
+    class EventoAuditoria <<record>> {
+      acao : String
+      autor : String
+      municipio : String
+      alvo : String
+      resultado : SUCESSO | NEGADO | ERRO
+      detalhes : String
+      timestamp : long
+    }
+  }
+}
+
+package "(P4) Imprevistos e Postes {O3.2.1.c}" {
+  class IncidenteServiceImpl <<RealSubject>> {
+    + registar(PedidoIncidente) : Incidente
+    + encerrar(incidenteId, tecnico) : Incidente
+  }
+  class RedeService {
+    + linha(linhaId) : Optional<Linha>
+    + tecnico(username) : Optional<Tecnico>
+    + municipiosDaLinha(linhaId) : List<String>
+  }
+}
+
+package "Base de dados" {
+  class Tecnico <<Entity>> {
+    username : String
+    municipio : String
+  }
+  note bottom of Tecnico : {O6.1.1.d} tabela tecnicos
+  class RegistoAuditoria <<Entity>> {
+    id : Long
+    acao, autor, municipio, alvo : String
+    resultado, detalhes : String
+    timestamp : long
+  }
+  note bottom of RegistoAuditoria : {O6.2.d} tabela auditoria\n(só se acrescenta)
+  interface RegistoAuditoriaRepository <<JpaRepository>> {
+    + findTop100ByOrderByIdDesc() : List<RegistoAuditoria>
+  }
+}
+
+class AuditoriaRoutes <<Camel>> {
+}
+note bottom of AuditoriaRoutes : A1 direct:auditoria → pmpu.auditoria\nA2 pmpu.auditoria → tabela (único escritor)
+
+IncidenteController --> IncidenteService
+RbacProtectionProxy ..|> IncidenteService
+IncidenteServiceImpl ..|> IncidenteService
+RbacProtectionProxy --> IncidenteServiceImpl : delega se autorizado
+RbacProtectionProxy --> RedeService : jurisdição
+RbacProtectionProxy --> AuditoriaService : ACESSO_NEGADO
+RbacProtectionProxy ..> AcessoNegadoException : lança
+IncidenteServiceImpl --> AuditoriaService : INCIDENTE_REGISTADO /\nINCIDENTE_ENCERRADO
+RedeService ..> Tecnico
+AuditoriaService ..> EventoAuditoria : cria
+AuditoriaService ..> AuditoriaRoutes : direct:auditoria
+AuditoriaRoutes --> RegistoAuditoriaRepository : save
+RegistoAuditoriaRepository ..> RegistoAuditoria
+RegistoAuditoria ..> EventoAuditoria : criado a partir de
+AuditoriaController --> RegistoAuditoriaRepository
+@enduml

@@ -1,0 +1,119 @@
+@startuml 04-camel-classes
+' Componente do deployment: Apache Camel (DC01) – rotas dos pipes and filters
+title Apache Camel (DC01) – rotas e EIP usados\nDiagrama de classes
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+hide empty members
+
+abstract class RouteBuilder <<Camel>> {
+  + {abstract} configure()
+}
+
+package "Apache Camel (DC01)" {
+  class IncidentesRoutes {
+    - gerador : GeradorAvisos
+    - central : CentralAvisos
+    - topicoIncidentes : String
+    - topicoAvisos : String
+    + configure()
+  }
+  note right of IncidentesRoutes : errorHandler = Dead Letter Channel\n(2 tentativas, 500 ms, mensagem original)
+
+  class AuditoriaRoutes {
+    - repositorio : RegistoAuditoriaRepository
+    - topicoAuditoria : String
+    - topicoErros : String
+    + configure()
+  }
+  note right of AuditoriaRoutes : tratamento de erros por defeito:\num erro aqui não volta ao DLC
+
+  class "R1-publicar-incidente" as R1 <<rota>> {
+    from direct:publicar-incidente
+    {field} to kafka:pmpu.incidentes (chave linhaId)
+  }
+  class "R2-gerar-avisos" as R2 <<rota>> {
+    from kafka:pmpu.incidentes
+    {field} to kafka:pmpu.postes.avisos (chave posteId)
+  }
+  class "R3-entregar-avisos" as R3 <<rota>> {
+    from kafka:pmpu.postes.avisos
+    to bean CentralAvisos.notificar
+  }
+  class "A1-publicar-auditoria" as A1 <<rota>> {
+    from direct:auditoria
+    to kafka:pmpu.auditoria
+  }
+  class "A2-guardar-auditoria" as A2 <<rota>> {
+    from kafka:pmpu.auditoria
+    to tabela auditoria
+  }
+  class "A3-auditar-avisos" as A3 <<rota>> {
+    from direct:auditar-avisos
+    {field} to direct:auditoria (AVISOS_GERADOS)
+  }
+  class "E1-dead-letter" as E1 <<rota>> {
+    from direct:erro
+    to kafka:pmpu.erros
+  }
+  class "E2-registar-erros" as E2 <<rota>> {
+    from kafka:pmpu.erros
+    {field} to direct:auditoria (DLQ_ERRO)
+  }
+
+  package "EIP (Enterprise Integration Patterns)" {
+    class "Message Channel" as MC <<EIP>> {
+      endpoints direct: e kafka:
+    }
+    class "Message Translator" as MT <<EIP>> {
+      marshal / unmarshal JSON (Jackson)
+    }
+    class "Idempotent Consumer" as IC <<EIP>> {
+      chave = eventId
+      {field} MemoryIdempotentRepository(1000)
+    }
+    class "Splitter" as SP <<EIP>> {
+      {field} split(body()) : 1 evento → N avisos
+    }
+    class "Wire Tap" as WT <<EIP>> {
+      {field} wireTap(direct:auditar-avisos)
+    }
+    class "Dead Letter Channel" as DLC <<EIP>> {
+      {field} deadLetterChannel(direct:erro)
+      maximumRedeliveries = 2
+      redeliveryDelay = 500 ms
+      useOriginalMessage
+    }
+  }
+}
+
+class GeradorAvisos <<bean do P4>> {
+  + validarEvento(EventoIncidente)
+  + gerar(EventoIncidente) : List<AvisoPoste>
+}
+class CentralAvisos <<bean do Painel Digital>> {
+  + notificar(AvisoPoste)
+}
+
+RouteBuilder <|-- IncidentesRoutes
+RouteBuilder <|-- AuditoriaRoutes
+IncidentesRoutes *-- R1
+IncidentesRoutes *-- R2
+IncidentesRoutes *-- R3
+AuditoriaRoutes *-- A1
+AuditoriaRoutes *-- A2
+AuditoriaRoutes *-- A3
+AuditoriaRoutes *-- E1
+AuditoriaRoutes *-- E2
+IncidentesRoutes ..> DLC : errorHandler
+R1 ..> MT
+R2 ..> MT
+R2 ..> IC
+R2 ..> SP
+R2 ..> WT
+R3 ..> MT
+R1 ..> MC
+DLC ..> E1 : direct:erro
+WT ..> A3 : direct:auditar-avisos
+R2 --> GeradorAvisos : validarEvento + gerar
+R3 --> CentralAvisos : notificar
+@enduml

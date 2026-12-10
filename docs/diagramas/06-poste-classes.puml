@@ -1,0 +1,108 @@
+@startuml 06-poste-classes
+' Componente do deployment: Painel Digital e Heartbeat (Poste Informativo IoT)
+' Objeto 4SRS: {O3.2.2.i} Interface de Postes Informativos e Notificações
+title Painel Digital e Heartbeat – {O3.2.2.i} Interface de Postes Informativos e Notificações\nDiagrama de classes (padrão Observer)
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+hide empty members
+
+class "R3-entregar-avisos" as R3 <<rota Camel>> {
+}
+
+package "Painel Digital e Heartbeat {O3.2.2.i}" {
+  interface ObservadorAvisos <<Observer>> {
+    + TODOS : String = "*"
+    + posteObservado() : String
+    + atualizar(AvisoPoste)
+  }
+
+  class CentralAvisos <<Subject>> {
+    - observadores : Map<String, List<ObservadorAvisos>>
+    + registar(ObservadorAvisos)
+    + remover(ObservadorAvisos)
+    + notificar(AvisoPoste)
+    + ecrasLigados() : Map<String, Integer>
+    + heartbeat()
+  }
+  note right of CentralAvisos
+    Notifica os observadores do poste do aviso
+    e os que observam TODOS. A falha de um
+    observador não afeta os outros (RNF11).
+  end note
+
+  class EcraPoste <<ConcreteObserver>> {
+    - posteId : String
+    - emitter : SseEmitter
+    - central : CentralAvisos
+    {field} - entregues : Set<String> (últimos 200)
+    + posteObservado() : String
+    + atualizar(AvisoPoste)
+    + enviarEstado(List<AvisoPoste>)
+    + ping()
+    - enviar(nome, dados)
+  }
+  note bottom of EcraPoste
+    Um por browser ligado (poste.html).
+    Se o envio falhar, remove-se da central.
+  end note
+
+  class MedidorLatencia <<ConcreteObserver>> {
+    - contagem, soma, maximo, ultimo : AtomicLong
+    + posteObservado() : String = TODOS
+    + atualizar(AvisoPoste)
+    + resumo() : Map
+  }
+  note bottom of MedidorLatencia : mede o RNF02 (< 10 s)\nsem mexer no Subject
+
+  class PosteController <<RestController>> {
+    - central : CentralAvisos
+    - rede : RedeService
+    - incidentes : IncidenteRepository
+    - gerador : GeradorAvisos
+    - medidor : MedidorLatencia
+    + ligar(posteId) : SseEmitter
+    + ligados() : Map<String, Integer>
+    + avisosPorPoste() : Map<String, List<AvisoPoste>>
+    + latencia() : Map
+    + heartbeat()
+  }
+  note right of PosteController
+    GET /api/postes/{posteId}/stream (SSE)
+    GET /api/postes/ligados · /api/postes/avisos
+    GET /api/metricas/latencia
+    heartbeat: @Scheduled de 10 em 10 s
+  end note
+
+  class "poste.html" as Ecra <<página web>> {
+    - servicos : List<Servico>
+    - avisos : Map<incidenteId, AvisoPoste>
+    - vistos : Set<avisoId>
+    + ligar()
+    + tratar(aviso)
+    + proximas(servico)
+    + afetada(servico, hora)
+    + desenhar()
+  }
+}
+
+class AvisoPoste <<record>> {
+}
+class GeradorAvisos <<P4>> {
+  + avisoAtivo(posteId, Incidente)
+}
+class SseEmitter <<Spring>> {
+}
+
+R3 --> CentralAvisos : notificar(aviso)
+CentralAvisos o-- "0..*" ObservadorAvisos : observadores
+EcraPoste ..|> ObservadorAvisos
+MedidorLatencia ..|> ObservadorAvisos
+EcraPoste --> CentralAvisos : remover(this)
+EcraPoste --> SseEmitter
+PosteController ..> EcraPoste : cria e regista
+PosteController --> CentralAvisos
+PosteController --> GeradorAvisos : estado ao ligar
+PosteController --> MedidorLatencia
+Ecra ..> PosteController : EventSource (SSE)
+ObservadorAvisos ..> AvisoPoste
+@enduml

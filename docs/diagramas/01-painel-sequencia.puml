@@ -1,0 +1,53 @@
+@startuml 01-painel-sequencia
+' Componente do deployment: Painel Técnico e Governação – {O3.2.1.i}
+' Seta cheia (->) = mensagem síncrona · seta aberta (->>) = mensagem assíncrona · tracejado (-->) = resposta
+title Painel Técnico e Governação – {O3.2.1.i}\nRegistar um imprevisto localizado (linha → sentido → paragem → âmbito)
+skinparam shadowing false
+skinparam responseMessageBelowArrow true
+autonumber
+
+actor "Técnico Municipal" as T
+box "Painel Técnico e Governação {O3.2.1.i}" #F4F7FB
+  participant "Interface de Gestão\nde Imprevistos\n(painel.html)" as UI
+  participant "Interface de Gestão\nde Imprevistos\n(IncidenteController)" as C
+end box
+participant "Controlador de Entidades,\nAcessos e Permissões\n{O6.1.1.c}" as RBAC
+participant "Controlador de Imprevistos\ne Postes Informativos\n{O3.2.1.c}" as P4
+
+T -> UI : escolhe a linha (ex.: L1)
+UI --> T : sentidos da linha
+T -> UI : escolhe o sentido (→ Guimarães – Toural)
+UI --> T : paragens pela ordem do percurso
+T -> UI : escolhe o tipo e a paragem (ou o troço)
+T -> UI : escolhe o âmbito: viagem (partida + autocarro)\nou período (início e fim), atraso e descrição
+
+loop sempre que o formulário muda
+  UI -> C : POST /api/incidentes/previsao (PedidoIncidente)
+  C -> P4 : ocorrencia(pedido) e prever(ocorrência)
+  P4 --> C : Previsao
+  C --> UI : 200 Previsao
+  UI --> T : o que cada paragem vai mostrar\n(hora prevista riscada → nova hora)
+end
+
+T -> UI : Registar
+UI -> C : POST /api/incidentes (PedidoIncidente)
+C -> RBAC : registar(pedido)
+alt técnico com jurisdição na linha
+  RBAC -> P4 : registar(pedido)
+  P4 ->> P4 : publica EventoIncidente\n(difusão para os postes: ver 04 e 05)
+  P4 --> RBAC : Incidente
+  RBAC --> C : Incidente
+  C --> UI : 201 Created (Incidente)
+  UI --> T : "Imprevisto registado" + cartão do imprevisto
+else linha fora do concelho do técnico
+  RBAC --> C : AcessoNegadoException\n(registada na auditoria: ver 02)
+  C --> UI : 403 { "erro": "ACESSO_NEGADO" }
+  UI --> T : "Acesso negado (403)"
+else local, atraso ou âmbito inválido
+  RBAC -> P4 : registar(pedido)
+  P4 --> RBAC : IllegalArgumentException
+  RBAC --> C : IllegalArgumentException
+  C --> UI : 400 { "erro": "PEDIDO_INVALIDO" }
+  UI --> T : mensagem de erro
+end
+@enduml

@@ -1,0 +1,47 @@
+@startuml 04-camel-atividade
+' Componente do deployment: Apache Camel (DC01)
+' Percurso de uma mensagem pelas rotas, do imprevisto gravado até à central de avisos
+title Apache Camel (DC01)\nPercurso de uma mensagem pelas rotas (R1 → R2 → R3, erros → Dead Letter Channel)
+skinparam shadowing false
+
+|Controlador de Imprevistos {O3.2.1.c}|
+start
+:IncidenteServiceImpl grava o imprevisto
+e envia o EventoIncidente para direct:publicar-incidente;
+
+|R1 publicar-incidente|
+:chave Kafka = linhaId
+(mesma linha → mesma partição → ordem garantida);
+:Message Translator: EventoIncidente → JSON;
+:publica em pmpu.incidentes;
+
+|R2 gerar-avisos|
+:lê de pmpu.incidentes (grupo pmpu-gerador-avisos);
+:Message Translator: JSON → EventoIncidente;
+if (validarEvento: linha, sentido, paragens, atraso e âmbito válidos?) then (sim)
+  if (Idempotent Consumer: eventId já processado?) then (sim)
+    :ignora a mensagem repetida;
+    stop
+  else (não)
+    :GeradorAvisos.gerar: 1 evento → N AvisoPoste
+    (só os postes afetados);
+    :Wire Tap → A3: regista AVISOS_GERADOS na auditoria;
+    :Splitter: um AvisoPoste de cada vez;
+    :chave Kafka = posteId, AvisoPoste → JSON;
+    :publica em pmpu.postes.avisos;
+  endif
+else (não: exceção)
+  :tenta mais 2 vezes (500 ms entre tentativas);
+  |Dead Letter Channel (E1, E2)|
+  :E1: guarda a mensagem original + motivo em pmpu.erros;
+  :E2: lê pmpu.erros e regista DLQ_ERRO na auditoria;
+  stop
+endif
+
+|R3 entregar-avisos|
+:lê de pmpu.postes.avisos (grupo pmpu-central-avisos);
+:Message Translator: JSON → AvisoPoste;
+:CentralAvisos.notificar(aviso)
+→ ecrãs do poste e medidor de latência (ver 06);
+stop
+@enduml

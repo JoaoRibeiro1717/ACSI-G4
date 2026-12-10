@@ -1,0 +1,62 @@
+@startuml 06-poste-sequencia
+' Componente do deployment: Painel Digital e Heartbeat – {O3.2.2.i}
+' Seta cheia (->) = mensagem síncrona · seta aberta (->>) = mensagem assíncrona · tracejado (-->) = resposta
+title Painel Digital e Heartbeat – {O3.2.2.i}\nO poste liga-se, recebe o estado e os avisos, perde a ligação e recupera ao religar
+skinparam shadowing false
+skinparam responseMessageBelowArrow true
+autonumber
+
+box "Painel Digital e Heartbeat {O3.2.2.i}" #F4F7FB
+  participant "Ecrã da paragem\n(poste.html\nPOSTE-GMR-02)" as B
+  participant "PosteController" as PC
+  participant "EcraPoste\n<<ConcreteObserver>>" as E
+  participant "CentralAvisos\n<<Subject>>" as CA
+  participant "MedidorLatencia\n<<ConcreteObserver>>" as M
+end box
+participant "Controlador de Imprevistos\ne Postes Informativos {O3.2.1.c}\n(GeradorAvisos)" as P4
+database "Dados de Condicionamentos\ne Avisos de Paragem {O3.2.1.d}" as DB
+participant "R3 entregar-avisos\n(Apache Camel)" as R3
+
+== 1. Ligar ==
+B -> PC : GET /api/rede/postes/POSTE-GMR-02
+PC --> B : serviços e horas de passagem
+B -> PC : GET /api/postes/POSTE-GMR-02/stream (EventSource)
+PC -> E : new EcraPoste(posteId, emitter)
+PC -> CA : registar(ecrã)
+PC -> DB : imprevistos ativos nas linhas do poste
+DB --> PC : List<Incidente>
+PC -> P4 : avisoAtivo(posteId, incidente)
+P4 --> PC : AvisoPoste recalculado agora
+PC -> E : enviarEstado(avisos)
+E ->> B : SSE "estado" (lista de avisos)
+B -> B : desenha as próximas passagens
+
+== 2. Receber um aviso ==
+R3 -> CA : notificar(AvisoPoste)
+CA -> E : atualizar(aviso)
+E -> E : avisoId já entregue? (ignora repetidos)
+E ->> B : SSE "aviso"
+B -> B : tratar(aviso): hora prevista riscada → nova hora
+CA -> M : atualizar(aviso)
+M -> M : regista o tempo desde o registo (RNF02 < 10 s)
+
+== 3. Perder a ligação (heartbeat) ==
+note over B : o PC da paragem perde a rede
+PC -> CA : heartbeat() (de 10 em 10 s)
+CA -> E : ping()
+E ->> B : SSE "ping"
+note right of E : o envio falha (IOException)
+E -> CA : remover(this)
+R3 -> CA : notificar(novo AvisoPoste)
+CA -> M : atualizar(aviso)
+note right of CA : nenhum ecrã ligado a este poste:\nos outros postes recebem normalmente (RNF11)
+
+== 4. Religar ==
+B -> PC : GET /api/postes/POSTE-GMR-02/stream (o EventSource religa sozinho)
+PC -> CA : registar(novo EcraPoste)
+PC -> P4 : avisoAtivo(posteId, incidente)
+P4 --> PC : AvisoPoste recalculado agora
+PC -> E : enviarEstado(avisos)
+E ->> B : SSE "estado" (inclui o aviso perdido)
+B -> B : desenha: nada se perdeu
+@enduml

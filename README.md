@@ -77,7 +77,7 @@ src/main/resources/
   static/       painel.html, poste.html, index.html
 docs/
   contratos.md  cenário, componentes, JSON, tópicos, regras e demo
-  diagramas/    PlantUML dos diagramas de design
+  diagramas/    PlantUML (+ PNG) dos diagramas de design por componente – ver docs/diagramas/README.md
 ```
 
 ## Trabalhar em grupo

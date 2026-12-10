@@ -1,0 +1,136 @@
+@startuml 01-painel-classes
+' Componente do deployment: Painel Técnico e Governação (Posto de Trabalho Autárquico)
+' Objeto 4SRS: {O3.2.1.i} Interface de Gestão de Imprevistos
+title Painel Técnico e Governação – {O3.2.1.i} Interface de Gestão de Imprevistos\nDiagrama de classes
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+hide empty members
+
+package "Painel Técnico e Governação {O3.2.1.i}" {
+  class "painel.html" as Painel <<página web>> {
+    - tecnicoAtual : String
+    - linha, sentido, tipo : String
+    - posteId, posteFimId : String
+    - ambito : VIAGEM | PERIODO
+    - previsao : Previsao
+    + mudarSessao()
+    + desenharLinhas()
+    + desenharSentidos()
+    + desenharPercurso()
+    + desenharViagens()
+    + prepararPeriodo()
+    + pedidoAtual() : PedidoIncidente
+    + pedirPrevisao()
+    + registar()
+    + encerrar(id)
+    + atualizar()
+  }
+  note right of Painel
+    Navegador do técnico.
+    Pede a previsão sempre que o formulário muda
+    e atualiza os cartões de 2 em 2 s.
+  end note
+
+  class IncidenteController <<RestController>> {
+    - servico : IncidenteService
+    - repositorio : IncidenteRepository
+    - gerador : GeradorAvisos
+    + registar(PedidoIncidente) : Incidente
+    + previsao(PedidoIncidente) : Previsao
+    + encerrar(id, PedidoEncerrar) : Incidente
+    + ativos() : List<Incidente>
+    + acessoNegado(AcessoNegadoException) : Erro
+    + pedidoInvalido(IllegalArgumentException) : Erro
+  }
+  note right of IncidenteController
+    POST /api/incidentes → 201
+    POST /api/incidentes/previsao → 200
+    POST /api/incidentes/{id}/encerrar → 200
+    GET /api/incidentes/ativos
+    403 ACESSO_NEGADO · 400 PEDIDO_INVALIDO
+  end note
+}
+
+package "Mensagens JSON" {
+  class PedidoIncidente <<record>> {
+    tecnico : String
+    linhaId : String
+    sentido : Sentido
+    posteId : String
+    posteFimId : String
+    tipo : TipoIncidente
+    atrasoMin : Integer
+    descricao : String
+    ambito : Ambito
+    partida : String
+    autocarro : String
+    inicio : Long
+    fim : Long
+    duracaoMin : Integer
+  }
+  class PedidoEncerrar <<record>> {
+    tecnico : String
+  }
+  class Previsao <<record>> {
+    linhaId : String
+    sentido : Sentido
+    destino : String
+    atrasoMin : int
+    ambito : Ambito
+    partida, autocarro : String
+    inicio, fim : long
+    paragens : List<ImpactoPoste>
+  }
+  class ImpactoPoste <<record>> {
+    posteId, nome : String
+    ordem : int
+    efeito : Efeito
+    mensagem : String
+    passagens : List<Passagem>
+  }
+  class Passagem <<record>> {
+    horaPrevista : String
+    novaHora : String
+  }
+  class Erro <<JSON>> {
+    erro : ACESSO_NEGADO | PEDIDO_INVALIDO
+    mensagem : String
+  }
+  enum TipoIncidente {
+    ATRASO
+    DESVIO
+    CORTE_VIA
+    PARAGEM_SUPRIMIDA
+  }
+  enum Ambito {
+    VIAGEM
+    PERIODO
+  }
+  enum Sentido {
+    IDA
+    VOLTA
+  }
+}
+
+package "(P7) Admin, RBAC e Logs {O6.1.1.c}" {
+  interface IncidenteService
+}
+package "(P4) Imprevistos e Postes {O3.2.1.c}" {
+  class GeradorAvisos
+  class Incidente
+}
+
+Painel ..> IncidenteController : HTTP + JSON
+Painel ..> PedidoIncidente : envia
+Painel ..> PedidoEncerrar : envia
+IncidenteController --> IncidenteService : registar / encerrar\n(recebe o proxy RBAC)
+IncidenteController --> GeradorAvisos : ocorrencia + prever
+IncidenteController ..> Incidente : 201 / 200
+IncidenteController ..> Previsao : 200
+IncidenteController ..> Erro : 403 / 400
+PedidoIncidente --> TipoIncidente
+PedidoIncidente --> Ambito
+PedidoIncidente --> Sentido
+Previsao *-- "1..*" ImpactoPoste
+ImpactoPoste *-- "0..*" Passagem
+@enduml

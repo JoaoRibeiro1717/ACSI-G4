@@ -26,8 +26,9 @@ Paragens antes do local, o outro sentido e as outras linhas não mudam. Âmbito:
 A regra está no `GeradorAvisos` (ver `docs/contratos.md`, secção 1). Também se demonstra: RBAC por município (RNF09), auditoria (RNF10),
 falha de um poste isolada e recuperação ao religar (RNF11).
 
-Componentes: Painel do Técnico {O3.2.1.i} · P4 Imprevistos e Postes {O3.2.1.c}/{O3.2.1.d} · P7 RBAC {O6.1.1.c} e Auditoria {O6.2.c}/{O6.2.d}
-· Broker Kafka · PostgreSQL · Poste Informativo {O3.2.2.i}. Ficam de fora: P1, P2 (MAP/NAP), P5, P6, app do passageiro.
+Componentes (nomes da Figura 38 do relatório): Painel Técnico e Governação {O3.2.1.i} · (P4) Imprevistos e Postes {O3.2.1.c}
+· (P7) Admin, RBAC e Logs {O6.1.1.c} {O6.2.c} · Apache Camel (DC01) · Tópicos de Eventos (DC02) · Painel Digital e Heartbeat {O3.2.2.i}
+· base de dados PostgreSQL (no lugar do PostGIS) com {O3.2.1.d}, {O6.1.1.d}, {O6.2.d} e a rede {O2.1.1.d}. Ficam de fora: P1, P2 (MAP/NAP), P5, P6, app do passageiro.
 P3 (simulador) é **extra opcional** – ver "Plano".
 
 ## Decisões tomadas (não mudar sem perguntar)
@@ -48,7 +49,7 @@ P3 (simulador) é **extra opcional** – ver "Plano".
 4. **Extra, só se 1–3 estiverem prontos:** P3 simples – temporizador que move autocarros simulados ao longo das linhas,
    publica posições num tópico Kafka, mapa no painel do técnico (ex.: Leaflet); um imprevisto atrasa os autocarros da linha
    e os postes mostram o ETA recalculado. Cálculo da posição como **Strategy** (simulada agora, GPS real no futuro).
-5. Gerar os diagramas por componente em `docs/diagramas/` (PlantUML) a partir do código final.
+5. ~~Gerar os diagramas por componente em `docs/diagramas/` (PlantUML)~~ (feito; voltar a gerar se o código mudar).
 
 ## Como correr
 ```
@@ -57,7 +58,31 @@ mvn spring-boot:run      (ou ./mvnw se existir Maven Wrapper)
 ```
 Painel: http://localhost:8080/painel.html · Poste: http://localhost:8080/poste.html?id=POSTE-BRG-01 · Kafka UI: http://localhost:8090
 
+## Relatório
+`docs/Relatorio_M3_ACSI.docx.pdf` (fora do git, ver `.gitignore`) é o relatório do grupo.
+- **Secções 1 a 9 (M1 e M2) são válidas**: visão, stakeholders, requisitos (RF/RNF), casos de uso, 4SRS,
+  Architecture Notebook e vistas 4+1, incluindo o deployment (Figura 38). Usar para os **nomes dos objetos 4SRS**
+  e dos **componentes do deployment**.
+- **A secção 10 (M3) está desatualizada e não deve ser usada como referência**: foi escrita para uma versão anterior
+  do protótipo (3 pipelines, Redis, mapa com autocarros, outros padrões).
+- **Fonte de verdade do M3:** o código, este `CLAUDE.md` e o `docs/contratos.md`.
+
+Nomes a usar (micropasso 2vii do 4SRS e Figura 38):
+
+| Componente do deployment | Objeto 4SRS | Nome do objeto |
+|---|---|---|
+| Painel Técnico e Governação (Posto de Trabalho Autárquico) | {O3.2.1.i} | Interface de Gestão de Imprevistos |
+| (P4) Imprevistos e Postes | {O3.2.1.c} | Controlador de Imprevistos e Postes Informativos |
+| PostGIS «Base Geoespacial» | {O3.2.1.d} | Dados de Condicionamentos e Avisos de Paragem |
+| (P7) Admin, RBAC e Logs | {O6.1.1.c} | Controlador de Entidades, Acessos e Permissões (RBAC) |
+| (P7) Admin, RBAC e Logs | {O6.2.c} | Controlador de Auditorias e Logs |
+| PostGIS «Base Geoespacial» | {O6.1.1.d} / {O6.2.d} | Dados de Utilizadores, Entidades e Permissões / Dados de Registos de Auditoria (Logs) |
+| PostGIS «Base Geoespacial» | {O2.1.1.d} | Dados de Datasets Estáticos (MAP) – a rede (linhas, paragens, horários) |
+| Apache Camel (DC01) | – | Rotas dos pipelines |
+| Tópicos de Eventos (Pipes, DC02) – Broker Kafka | – | Tópicos `pmpu.*` |
+| Painel Digital e Heartbeat (Poste Informativo IoT) | {O3.2.2.i} | Interface de Postes Informativos e Notificações |
+
 ## Referências no repositório
 - `README.md` – instruções e demo em rede
 - `docs/contratos.md` – cenário, componentes, JSON, tópicos, endpoints, repetidos/ordem/erros, persistência, padrões, guião da demo
-- `docs/diagramas/` – PlantUML (classes do Observer, sequência do cenário)
+- `docs/diagramas/` – PlantUML por componente (classes + sequência/atividade) e modelo de dados; lista em `docs/diagramas/README.md`

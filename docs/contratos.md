@@ -34,15 +34,96 @@ RNF demonstrados: **RNF02** (< 10 s), **RNF09** (jurisdição municipal), **RNF1
 
 ## 2. Componentes (do diagrama de deployment)
 
-| Componente (deployment) | Objeto 4SRS | Classes no código | Diagramas a fazer (caixa negra) |
-|---|---|---|---|
-| Posto de Trabalho Autárquico – Painel Técnico | {O3.2.1.i} | `painel.html`, `IncidenteController` | Classes + Sequência |
-| P7 Admin / RBAC | {O6.1.1.c} | `RbacProtectionProxy`, `RedeService` | Classes + Sequência |
-| P4 Imprevistos e Postes | {O3.2.1.c}, {O3.2.1.d} | `IncidenteServiceImpl`, `Incidente`, `IncidenteRepository`, `GeradorAvisos`, `Ocorrencia`, `IncidentesRoutes` | Classes + Atividade (regra do impacto) |
-| Broker Kafka (Data & Event Tier) | pipes (DC02) | tópicos `pmpu.*` | (tabela de tópicos, secção 4) |
-| Base de dados (PostgreSQL) | {O3.2.1.d}, {O6.2.d} | rede (`linhas`, `postes`, `linha_paragem`, `partidas`, `tecnicos`, `autocarros`) + `incidentes`, `auditoria`; `RedeService`, `CarregadorRede` | (modelo de dados, secção 7) |
-| Poste Informativo (IoT) | {O3.2.2.i} | `CentralAvisos`, `EcraPoste`, `PosteController`, `poste.html` | Classes (Observer) + Sequência |
-| P7 Auditoria | {O6.2.c}, {O6.2.d} | `AuditoriaService`, `AuditoriaRoutes`, `RegistoAuditoria` | Classes + Sequência |
+Nomes dos componentes (retângulos) do diagrama de deployment do M2 (relatório, Figura 38) e dos objetos 4SRS (micropasso 2vii).
+Cada componente tem 1 diagrama de classes + 1 de sequência ou de atividade em [`docs/diagramas/`](diagramas/README.md).
+
+| # | Componente (deployment) | Nó | Objeto(s) 4SRS | Classes no código | Diagramas |
+|---|---|---|---|---|---|
+| 01 | Painel Técnico e Governação | Posto de Trabalho Autárquico | {O3.2.1.i} Interface de Gestão de Imprevistos | `painel.html`, `IncidenteController`, `PedidoIncidente`, `PedidoEncerrar`, `Previsao` | Classes + Sequência |
+| 02 | (P7) Admin, RBAC e Logs | Application Cluster | {O6.1.1.c} Controlador de Entidades, Acessos e Permissões (RBAC) · {O6.2.c} Controlador de Auditorias e Logs | `RbacProtectionProxy`, `AuditoriaService`, `AuditoriaController`, `RegistoAuditoria` | Classes + Sequência |
+| 03 | (P4) Imprevistos e Postes | Application Cluster | {O3.2.1.c} Controlador de Imprevistos e Postes Informativos | `IncidenteServiceImpl`, `Incidente`, `IncidenteRepository`, `EncerramentoAutomatico`, `GeradorAvisos`, `Ocorrencia`, `RedeService` | Classes + Atividade (o que cada paragem mostra) |
+| 04 | Apache Camel (DC01) | Application Cluster | – (rotas dos pipes and filters) | `IncidentesRoutes` (R1–R3), `AuditoriaRoutes` (A1–A3, E1–E2) | Classes + Atividade |
+| 05 | Tópicos de Eventos (Pipes, DC02) | Broker «Kafka Cluster» | – (pipes) | tópicos `pmpu.*`; `EventoIncidente`, `AvisoPoste`, `EventoAuditoria`, erro | Classes (mensagens) + Sequência |
+| 06 | Painel Digital e Heartbeat | Poste Informativo (IoT) | {O3.2.2.i} Interface de Postes Informativos e Notificações | `CentralAvisos`, `ObservadorAvisos`, `EcraPoste`, `MedidorLatencia`, `PosteController`, `poste.html` | Classes (Observer) + Sequência |
+| 07 | PostGIS «Base Geoespacial» (no protótipo: PostgreSQL) | Data & Event Tier | {O3.2.1.d}, {O6.1.1.d}, {O6.2.d}, rede {O2.1.1.d} | entidades JPA, `CarregadorRede` | Modelo de dados |
+
+### 2.1 Fichas de interface (caixas negras)
+
+Só o que entra e o que sai de cada componente; o interior está nos diagramas. "Síncrono" = chamada que espera
+resposta (HTTP ou Java); "assíncrono" = mensagem num canal (Camel `direct:` ou tópico Kafka) ou evento SSE.
+
+**01 · Painel Técnico e Governação {O3.2.1.i}** – o técnico municipal regista, pré-visualiza e encerra imprevistos
+e acompanha os postes.
+
+| | Canal | Mensagem |
+|---|---|---|
+| Recebe | HTTP `POST /api/incidentes/previsao` e `POST /api/incidentes` (do browser) | `PedidoIncidente` (5.1) |
+| Recebe | HTTP `POST /api/incidentes/{id}/encerrar` | `PedidoEncerrar` `{ "tecnico" }` |
+| Recebe | HTTP `GET /api/rede`, `/api/incidentes/ativos`, `/api/postes/ligados`, `/api/postes/avisos`, `/api/metricas/latencia`, `/api/auditoria` (de 2 em 2 s) | rede, imprevistos, ecrãs ligados, avisos por poste, RNF02, registos |
+| Entrega | chamada síncrona a (P7) `IncidenteService.registar` / `encerrar` | `PedidoIncidente` / id + técnico |
+| Entrega | chamada síncrona a (P4) `GeradorAvisos.prever` | `Ocorrencia` → `Previsao` (5.1) |
+| Entrega | resposta HTTP ao browser | **201** `Incidente` · **400** / **403** `{ "erro", "mensagem" }` · **200** `Previsao` |
+
+**02 · (P7) Admin, RBAC e Logs {O6.1.1.c} {O6.2.c}** – deixa passar só os pedidos de técnicos com jurisdição na
+linha (RNF09) e guarda o registo de todas as operações (RNF10).
+
+| | Canal | Mensagem |
+|---|---|---|
+| Recebe | chamada síncrona do Painel (`IncidenteService`) | `registar(PedidoIncidente)`, `encerrar(id, tecnico)` |
+| Recebe | chamada síncrona `AuditoriaService.registar(...)` (do P4, do próprio P7 e das rotas) | ação, autor, município, alvo, resultado, detalhes |
+| Recebe | Kafka `pmpu.auditoria` (rota A2) | `EventoAuditoria` (5.5) |
+| Entrega | chamada síncrona ao (P4) `IncidenteServiceImpl`, se autorizado | o mesmo pedido |
+| Entrega | exceção `AcessoNegadoException` → **403** no Painel, se não autorizado | `{ "erro": "ACESSO_NEGADO", ... }` |
+| Entrega | Camel `direct:auditoria` → Kafka `pmpu.auditoria` → tabela `auditoria` | `EventoAuditoria` → `RegistoAuditoria` |
+| Entrega | HTTP `GET /api/auditoria` | últimos 100 `RegistoAuditoria` |
+
+**03 · (P4) Imprevistos e Postes {O3.2.1.c}** – grava o imprevisto e decide o que cada paragem mostra (efeito e
+passagens afetadas); encerra sozinho os imprevistos que terminaram.
+
+| | Canal | Mensagem |
+|---|---|---|
+| Recebe | chamada síncrona do (P7), já autorizada | `registar(PedidoIncidente)`, `encerrar(id, tecnico)` |
+| Recebe | chamada síncrona do Painel (pré-visualização) e do Poste (estado ao ligar) | `Ocorrencia` / `Incidente` |
+| Recebe | chamada da rota R2 (bean) | `EventoIncidente` (5.2) |
+| Recebe | temporizador de 15 s | – |
+| Entrega | JDBC, tabela `incidentes` | `Incidente` |
+| Entrega | Camel `direct:publicar-incidente` (R1) | `EventoIncidente` `CRIADO` / `ENCERRADO` |
+| Entrega | resultado à rota R2 | lista de `AvisoPoste` (1 por poste afetado) |
+| Entrega | ao Painel / ao Poste | `Previsao` / lista de `AvisoPoste` recalculados |
+| Entrega | (P7) `AuditoriaService` | `INCIDENTE_REGISTADO`, `INCIDENTE_ENCERRADO` |
+
+**04 · Apache Camel (DC01)** – liga os componentes por mensagens: publica, valida, ignora repetidos, divide por
+poste e entrega; o que falha vai para o Dead Letter Channel.
+
+| | Canal | Mensagem |
+|---|---|---|
+| Recebe | `direct:publicar-incidente` (do P4) | `EventoIncidente` |
+| Recebe | Kafka `pmpu.incidentes` (grupo `pmpu-gerador-avisos`) | `EventoIncidente` (JSON) |
+| Recebe | Kafka `pmpu.postes.avisos` (grupo `pmpu-central-avisos`) | `AvisoPoste` (JSON) |
+| Recebe | `direct:auditoria`, Kafka `pmpu.auditoria` (grupo `pmpu-auditoria`), Kafka `pmpu.erros` (grupo `pmpu-erros`) | `EventoAuditoria`, erro |
+| Entrega | Kafka `pmpu.incidentes`, chave `linhaId` | `EventoIncidente` |
+| Entrega | Kafka `pmpu.postes.avisos`, chave `posteId` | `AvisoPoste` |
+| Entrega | chamada `CentralAvisos.notificar` (Painel Digital) | `AvisoPoste` |
+| Entrega | Kafka `pmpu.erros` (Dead Letter Channel) e `pmpu.auditoria` | erro (5.4), `EventoAuditoria` |
+
+**05 · Tópicos de Eventos (DC02)** – canais assíncronos e persistentes entre os filtros; a chave de partição
+garante a ordem por linha e por poste. Ver a tabela da secção 4 (produtor, consumidor, chave e retenção).
+
+**06 · Painel Digital e Heartbeat {O3.2.2.i}** – mostra no ecrã da paragem as próximas passagens e os avisos,
+e deteta os ecrãs que se desligam.
+
+| | Canal | Mensagem |
+|---|---|---|
+| Recebe | chamada `CentralAvisos.notificar` (da rota R3) | `AvisoPoste` |
+| Recebe | HTTP `GET /api/postes/{posteId}/stream` (o browser liga-se) | – |
+| Recebe | HTTP `GET /api/rede/postes/{posteId}` (browser) | serviços e horas de passagem da paragem |
+| Entrega | SSE `estado` ao ligar/religar | lista de `AvisoPoste` ativos, recalculados |
+| Entrega | SSE `aviso` | `AvisoPoste` (5.3) |
+| Entrega | SSE `ping` de 10 em 10 s (heartbeat) | `{ "t": ms }` |
+| Entrega | HTTP `GET /api/postes/ligados`, `GET /api/metricas/latencia` (ao Painel) | ecrãs por poste; tempos de entrega (RNF02) |
+
+**07 · Base de dados (PostgreSQL)** – guarda a rede, os imprevistos e a auditoria. Recebe e entrega por JDBC (JPA)
+as entidades da secção 7; não fala com mais nenhum componente.
 
 **Ficam de fora:** P1 (planeamento/mapa), P2 (MAP/NAP), P3 (simulador – opcional), P5 (tarifário), P6 (procura), App do passageiro, MAP e NAP.
 
@@ -68,12 +149,15 @@ Auditoria (todas as operações) ──▶ [pmpu.auditoria] ──▶ tabela "au
 
 ## 4. Tópicos Kafka
 
-| Tópico | Chave | Produtor | Consumidor | Conteúdo |
-|---|---|---|---|---|
-| `pmpu.incidentes` | `linhaId` | R1 (`IncidenteServiceImpl`) | R2 | `EventoIncidente` |
-| `pmpu.postes.avisos` | `posteId` | R2 | R3 → `CentralAvisos` | `AvisoPoste` |
-| `pmpu.auditoria` | – | todos (via `AuditoriaService`) | A2 → tabela `auditoria` | `EventoAuditoria` |
-| `pmpu.erros` | – | Dead Letter Channel | E2 → auditoria | mensagem de erro |
+| Tópico | Chave | Produtor | Consumidor (grupo) | Conteúdo | Retenção |
+|---|---|---|---|---|---|
+| `pmpu.incidentes` | `linhaId` | R1 (`IncidenteServiceImpl`) | R2 (`pmpu-gerador-avisos`) | `EventoIncidente` | 7 dias |
+| `pmpu.postes.avisos` | `posteId` | R2 | R3 → `CentralAvisos` (`pmpu-central-avisos`) | `AvisoPoste` | 1 dia |
+| `pmpu.auditoria` | – | todos (via `AuditoriaService`) | A2 → tabela `auditoria` (`pmpu-auditoria`) | `EventoAuditoria` | 7 dias |
+| `pmpu.erros` | – | Dead Letter Channel (E1) | E2 → auditoria (`pmpu-erros`) | mensagem de erro | 30 dias |
+
+3 partições por tópico. A retenção é configurada no `docker-compose.yml` (serviço `kafka-init`, `retention.ms`);
+a justificação está na secção 7.2.
 
 ## 5. Mensagens (JSON)
 
@@ -89,8 +173,8 @@ Auditoria (todas as operações) ──▶ [pmpu.auditoria] ──▶ tabela "au
   "atrasoMin": 10,
   "descricao": "Obras na EN101",
   "ambito": "PERIODO",
-  "inicio": 1765965600000,
-  "fim": 1765969200000
+  "inicio": 1797501600000,
+  "fim": 1797505200000
 }
 ```
 Atraso numa só viagem (o mesmo pedido, com os campos da viagem em vez dos do período):
@@ -111,8 +195,8 @@ Resposta **201** (imprevisto gravado):
 ```json
 { "id": "INC-3F9A12BC", "linhaId": "L1", "sentido": "IDA", "posteId": "POSTE-BRG-02", "posteFimId": "POSTE-GMR-03",
   "tipo": "CORTE_VIA", "atrasoMin": 10, "descricao": "Obras na EN101",
-  "ambito": "PERIODO", "partida": null, "autocarro": null, "inicio": 1765965600000, "fim": 1765969200000,
-  "tecnico": "tecnico.braga", "municipio": "Braga", "ativo": true, "criadoEm": 1765965480000, "encerradoEm": null }
+  "ambito": "PERIODO", "partida": null, "autocarro": null, "inicio": 1797501600000, "fim": 1797505200000,
+  "tecnico": "tecnico.braga", "municipio": "Braga", "ativo": true, "criadoEm": 1797501620000, "encerradoEm": null }
 ```
 Resposta **403** (fora da jurisdição – a linha não tem nenhuma paragem no concelho do técnico):
 ```json
@@ -127,19 +211,26 @@ Encerrar: `POST /api/incidentes/{id}/encerrar` com `{ "tecnico": "tecnico.braga"
 
 **Pré-visualização:** `POST /api/incidentes/previsao` recebe o mesmo JSON e devolve, sem gravar nada, o que **cada**
 paragem do percurso vai mostrar (incluindo as que ficam sem alteração) e como o âmbito foi interpretado
-(que viagem, de que dia; que período). Usa o mesmo cálculo da rota R2.
+(que viagem, de que dia; que período). Usa o mesmo cálculo da rota R2. No exemplo (corte de via registado às 10:00, período 10:00–11:00),
+as viagens afetadas são as que passam em Gualtar (o local) entre as 10:00 e as 11:00: as das 10:00 e das 10:30.
 ```json
 { "linhaId": "L1", "sentido": "IDA", "destino": "Guimarães – Toural", "atrasoMin": 10,
-  "ambito": "PERIODO", "partida": null, "autocarro": null, "inicio": 1765965600000, "fim": 1765969200000,
+  "ambito": "PERIODO", "partida": null, "autocarro": null, "inicio": 1797501600000, "fim": 1797505200000,
   "paragens": [
     { "posteId": "POSTE-BRG-01", "nome": "Braga – Central", "ordem": 1, "efeito": "SEM_ALTERACAO",
       "mensagem": null, "passagens": [] },
     { "posteId": "POSTE-BRG-02", "nome": "Braga – Gualtar", "ordem": 2, "efeito": "SEM_SERVICO",
       "mensagem": "Linha L1 → Guimarães – Toural: sem serviço nesta paragem (corte de via entre Braga – Gualtar e Guimarães – Caldas das Taipas). Até às 11:00. Obras na EN101",
       "passagens": [ { "horaPrevista": "10:10", "novaHora": null }, { "horaPrevista": "10:40", "novaHora": null } ] },
+    { "posteId": "POSTE-GMR-03", "nome": "Guimarães – Caldas das Taipas", "ordem": 3, "efeito": "SEM_SERVICO",
+      "mensagem": "Linha L1 → Guimarães – Toural: sem serviço nesta paragem (corte de via entre Braga – Gualtar e Guimarães – Caldas das Taipas). Até às 11:00. Obras na EN101",
+      "passagens": [ { "horaPrevista": "10:22", "novaHora": null }, { "horaPrevista": "10:52", "novaHora": null } ] },
     { "posteId": "POSTE-GMR-02", "nome": "Guimarães – Azurém", "ordem": 4, "efeito": "ATRASADO",
+      "mensagem": "Linha L1 → Guimarães – Toural: atraso de 10 min devido ao corte de via entre Braga – Gualtar e Guimarães – Caldas das Taipas. Até às 11:00. Obras na EN101",
+      "passagens": [ { "horaPrevista": "10:34", "novaHora": "10:44" }, { "horaPrevista": "11:04", "novaHora": "11:14" } ] },
+    { "posteId": "POSTE-GMR-01", "nome": "Guimarães – Toural", "ordem": 5, "efeito": "ATRASADO",
       "mensagem": "Linha L1 → Guimarães – Toural: atraso de 10 min devido ao corte de via entre … Até às 11:00. Obras na EN101",
-      "passagens": [ { "horaPrevista": "10:34", "novaHora": "10:44" }, { "horaPrevista": "11:04", "novaHora": "11:14" } ] }
+      "passagens": [ { "horaPrevista": "10:40", "novaHora": "10:50" }, { "horaPrevista": "11:10", "novaHora": "11:20" } ] }
   ] }
 ```
 
@@ -159,11 +250,11 @@ paragem do percurso vai mostrar (incluindo as que ficam sem alteração) e como 
   "ambito": "PERIODO",
   "partida": null,
   "autocarro": null,
-  "inicio": 1765965600000,
-  "fim": 1765969200000,
+  "inicio": 1797501600000,
+  "fim": 1797505200000,
   "tecnico": "tecnico.braga",
   "municipio": "Braga",
-  "criadoEm": 1765965480000
+  "criadoEm": 1797501620000
 }
 ```
 `acao` ∈ `CRIADO`, `ENCERRADO`. O evento leva o local e o âmbito **já resolvidos** (`inicio`/`fim` em ms, também
@@ -171,7 +262,8 @@ na viagem: partida e chegada ao fim da linha + atraso), para a R2 calcular o imp
 
 ### 5.3 Saída – tópico `pmpu.postes.avisos` e evento SSE `aviso` no ecrã
 Um aviso por **paragem afetada** (as paragens sem alteração não recebem nada). Exemplo: atraso de 15 min na viagem
-das 10:00, a partir de Caldas das Taipas – aviso para Azurém:
+das 10:00 (autocarro AA-11-BG), registado às 10:05, a partir de Caldas das Taipas – aviso para Azurém
+(`fim` = chegada ao Toural, 10:40, + 15 min = 10:55):
 ```json
 {
   "avisoId": "6b1f0a52-8c3e-4c7e-9a51-2f0d7a1b9c11:POSTE-GMR-02",
@@ -189,11 +281,11 @@ das 10:00, a partir de Caldas das Taipas – aviso para Azurém:
   "ambito": "VIAGEM",
   "partida": "10:00",
   "autocarro": "AA-11-BG",
-  "inicio": 1765965600000,
-  "fim": 1765968900000,
+  "inicio": 1797501600000,
+  "fim": 1797504900000,
   "passagens": [ { "horaPrevista": "10:34", "novaHora": "10:49" } ],
-  "criadoEm": 1765965720000,
-  "geradoEm": 1765965720042
+  "criadoEm": 1797501900000,
+  "geradoEm": 1797501900184
 }
 ```
 - `efeito` ∈ `ATRASADO` (nova hora = prevista + `atrasoMin`), `SEM_SERVICO` (`novaHora` = `null`), `AVISO` (só mensagem,
@@ -213,10 +305,10 @@ que o afetam, **recalculados nesse momento**.
 ```json
 {
   "erro": "MENSAGEM_REJEITADA",
-  "motivo": "Linha desconhecida no evento: L99",
+  "motivo": "Linha desconhecida: L9",
   "rotaOrigem": "R2-gerar-avisos",
-  "mensagemOriginal": "{\"eventId\":\"...\",\"linhaId\":\"L99\", ...}",
-  "timestamp": 1765372801000
+  "mensagemOriginal": "{\"eventId\":\"0c4e…\",\"acao\":\"CRIADO\",\"linhaId\":\"L9\", …}",
+  "timestamp": 1797502801500
 }
 ```
 
@@ -229,11 +321,11 @@ que o afetam, **recalculados nesse momento**.
   "alvo": "L1",
   "resultado": "NEGADO",
   "detalhes": "A linha L1 serve [Braga, Guimarães], não Barcelos",
-  "timestamp": 1765372801500
+  "timestamp": 1797502210000
 }
 ```
 Ações registadas: `INCIDENTE_REGISTADO`, `INCIDENTE_ENCERRADO`, `ACESSO_NEGADO`, `AVISOS_GERADOS`, `DLQ_ERRO`.
-O encerramento automático fica como `INCIDENTE_ENCERRADO` com `"autor": "sistema"` e `"detalhes": "INC-… automático (fim do período)"`
+Os registos ficam na tabela `auditoria` (`GET /api/auditoria`). O encerramento automático fica como `INCIDENTE_ENCERRADO` com `"autor": "sistema"` e `"detalhes": "INC-… automático (fim do período)"`
 (ou `(fim da viagem)`).
 
 ## 6. Mensagens repetidas, atrasadas e fora de ordem
@@ -248,16 +340,18 @@ O encerramento automático fica como `INCIDENTE_ENCERRADO` com `"autor": "sistem
 
 ## 7. Persistência (o que se guarda)
 
+### 7.1 Tabelas
+
 PostgreSQL (`pmpu`), tabelas criadas pelo Hibernate (`ddl-auto: update`) a partir das entidades JPA.
 
 | Tabela | Objeto 4SRS | Colunas principais | Conteúdo |
 |---|---|---|---|
 | `linhas` | {O2.1.1.d}* | `id`, `nome` | 6 linhas |
-| `postes` | {O3.2.2.i} | `id`, `nome`, `municipio` | 13 paragens, cada uma com o seu poste; o concelho decide o RBAC |
+| `postes` | {O2.1.1.d}* | `id`, `nome`, `municipio` | 13 paragens, cada uma com o seu poste; o concelho decide o RBAC |
 | `linha_paragem` | {O2.1.1.d}* | `linha_id`, `sentido`, `ordem`, `poste_id`, `minutos_desde_partida` | Percurso de cada linha nos dois sentidos (único por linha+sentido+ordem) |
 | `partidas` | {O2.1.1.d}* | `linha_id`, `sentido`, `hora_partida` | Horas de partida da 1.ª paragem, de 30 em 30 min |
-| `tecnicos` | {O6.1.1.c} | `username`, `municipio` | Um técnico por concelho |
-| `autocarros` | – | `matricula`, `linha_id`, `operador` | Frota por linha (fica pronta para o simulador P3; ainda não entra no cenário) |
+| `tecnicos` | {O6.1.1.d} | `username`, `municipio` | Um técnico por concelho (a jurisdição do RBAC) |
+| `autocarros` | {O2.1.1.d}* | `matricula`, `linha_id`, `operador` | Frota por linha: no âmbito "viagem" o técnico escolhe um autocarro da linha |
 | `incidentes` | {O3.2.1.d} | `id`, `linha_id`, `sentido`, `poste_id`, `poste_fim_id`, `tipo`, `atraso_min`, `descricao`, **`ambito`**, **`partida`**, **`autocarro`**, **`inicio`**, **`fim`**, `tecnico`, `municipio`, `ativo`, `criado_em`, `encerrado_em` | Imprevistos (ativos e encerrados) – é daqui que vem o estado enviado aos ecrãs que religam. `inicio`/`fim` em ms; quando `fim` passa, o `EncerramentoAutomatico` (de 15 em 15 s) encerra-o |
 | `auditoria` | {O6.2.d} | `acao`, `autor`, `municipio`, `alvo`, `resultado`, `detalhes`, `timestamp` | Registo só de acrescentar (nunca se altera) de todas as operações |
 
@@ -282,6 +376,26 @@ Rede de demonstração (operadores e matrículas fictícios):
 | L5 | Guimarães – Toural → Famalicão – Riba de Ave → Famalicão – Estação | Guimarães, V. N. Famalicão |
 | L6 | Braga – Central → Braga – Ferreiros → Famalicão – Estação | Braga, V. N. Famalicão |
 
+### 7.2 Dono e retenção de cada dado
+
+**Dono** = o único componente que escreve o dado (os outros só leem). Os tópicos Kafka são canais: a cópia
+permanente fica sempre numa tabela, por isso a retenção dos tópicos é curta.
+
+| Dado | Onde | Dono (escreve) | Quem lê | Quanto tempo se guarda |
+|---|---|---|---|---|
+| Rede: `linhas`, `postes`, `linha_paragem`, `partidas`, `autocarros` | PostgreSQL | `CarregadorRede`, só no 1.º arranque (no sistema real: P2, catálogo do MAP {O2.1.1.d}) | `RedeService` (P4, P7, Painel, Poste) | Enquanto o horário estiver em vigor; no protótipo, até `docker compose down -v` |
+| `tecnicos` | PostgreSQL | `CarregadorRede` (no sistema real: P7, gestão de contas {O6.1.1.c}) | `RbacProtectionProxy` (P7) | Enquanto a conta existir |
+| `incidentes` | PostgreSQL | (P4) `IncidenteServiceImpl` (registar/encerrar) e `EncerramentoAutomatico` | P4, `PosteController` (estado ao religar), Painel | Ativo até ao `fim` (fim da viagem ou do período, no máximo 12 h); depois fica como histórico. Não se apaga no protótipo (em produção: histórico de 2 anos, para relatórios de qualidade de serviço – proposta) |
+| `auditoria` | PostgreSQL | (P7) rota A2 – único escritor | `GET /api/auditoria` (Painel) | Para sempre: só se acrescenta, nunca se altera nem apaga (RNF10) |
+| `pmpu.incidentes` | Kafka | R1 (P4) | R2 | **7 dias** – permite voltar a processar os eventos se a R2 estiver parada; a fonte de verdade é a tabela `incidentes` |
+| `pmpu.postes.avisos` | Kafka | R2 | R3 | **1 dia** – um aviso só vale enquanto o imprevisto está ativo (≤ 12 h); um ecrã que religa não lê o tópico, recebe o estado recalculado a partir da tabela |
+| `pmpu.auditoria` | Kafka | `AuditoriaService` (A1) | A2 | **7 dias** – é só o caminho até à tabela `auditoria`, que guarda tudo |
+| `pmpu.erros` | Kafka | Dead Letter Channel (E1) | E2 | **30 dias** – tempo para analisar as mensagens rejeitadas (o resumo fica na auditoria) |
+| Ecrãs ligados (observadores) | memória (`CentralAvisos`) | `PosteController` | `CentralAvisos` | Enquanto a ligação SSE estiver aberta |
+| `eventId` já processados | memória (Idempotent Consumer da R2) | R2 | R2 | Os últimos 1000; perdem-se ao reiniciar (o Kafka guarda o *offset* do grupo, por isso os eventos antigos não voltam a ser lidos) |
+| `avisoId` já mostrados | memória (`EcraPoste`, `poste.html`) | Painel Digital | Painel Digital | Os últimos 200 por ecrã, enquanto a página estiver aberta |
+| Tempos de entrega (RNF02) | memória (`MedidorLatencia`) | `MedidorLatencia` | Painel | Desde o arranque da aplicação |
+
 ## 8. Design pattern
 
 **Obrigatório: Observer (behavioral)**
@@ -294,6 +408,7 @@ Rede de demonstração (operadores e matrículas fictícios):
 
 **Complementar: Protection Proxy (structural)** – `RbacProtectionProxy` à frente de `IncidenteServiceImpl`,
 que verifica a jurisdição antes de deixar registar o imprevisto.
+Diagramas: Observer em `06-poste-classes`, Protection Proxy em `02-p7-rbac-auditoria-classes` (`docs/diagramas/`).
 
 **EIP (Camel):** Message Channel, Message Translator, Idempotent Consumer, Splitter, Wire Tap, Dead Letter Channel.
 

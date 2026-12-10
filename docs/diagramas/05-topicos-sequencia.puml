@@ -1,0 +1,44 @@
+@startuml 05-topicos-sequencia
+' Componente do deployment: Tópicos de Eventos (Pipes, DC02)
+' Seta cheia (->) = mensagem síncrona · seta aberta (->>) = mensagem assíncrona
+title Tópicos de Eventos (DC02)\nQuem publica e quem consome cada tópico (e com que chave de partição)
+skinparam shadowing false
+autonumber
+
+participant "Controlador de Imprevistos\ne Postes Informativos {O3.2.1.c}\n+ R1 (Camel)" as P4
+participant "Controlador de\nAuditorias e Logs {O6.2.c}\n+ A1 (Camel)" as AUD
+box "Tópicos de Eventos (DC02) – Broker Kafka" #F4F7FB
+  queue "pmpu.incidentes" as TI
+  queue "pmpu.postes.avisos" as TA
+  queue "pmpu.auditoria" as TU
+  queue "pmpu.erros" as TE
+end box
+participant "R2 gerar-avisos\n(Camel)" as R2
+participant "Interface de Postes\nInformativos {O3.2.2.i}\n+ R3 (Camel)" as POSTE
+participant "A2 / E1 / E2\n(Camel)" as SUP
+database "Dados de Registos\nde Auditoria {O6.2.d}" as LOG
+
+== Imprevisto → avisos ==
+P4 ->> TI : EventoIncidente CRIADO\nchave = "L1"
+note right of TI : mesma linha → mesma partição:\no ENCERRADO nunca passa à frente do CRIADO
+TI ->> R2 : EventoIncidente\n(grupo pmpu-gerador-avisos)
+R2 ->> TA : AvisoPoste, chave = "POSTE-GMR-03"
+R2 ->> TA : AvisoPoste, chave = "POSTE-GMR-02"
+R2 ->> TA : AvisoPoste, chave = "POSTE-GMR-01"
+note right of TA : mesmo poste → mesma partição:\nos avisos de um poste chegam por ordem
+TA ->> POSTE : AvisoPoste\n(grupo pmpu-central-avisos)
+POSTE -> POSTE : CentralAvisos.notificar(aviso)
+
+== Auditoria (todas as operações) ==
+AUD ->> TU : EventoAuditoria (sem chave)\nINCIDENTE_REGISTADO, ACESSO_NEGADO, ...
+R2 ->> TU : EventoAuditoria AVISOS_GERADOS\n(Wire Tap, via A1)
+TU ->> SUP : EventoAuditoria\n(grupo pmpu-auditoria, rota A2)
+SUP -> LOG : INSERT auditoria
+
+== Erros (Dead Letter Channel) ==
+alt evento inválido depois de 2 tentativas
+  R2 ->> TE : ErroDLC (sem chave, rota E1)\nmensagem original + motivo
+  TE ->> SUP : ErroDLC\n(grupo pmpu-erros, rota E2)
+  SUP ->> TU : EventoAuditoria DLQ_ERRO
+end
+@enduml

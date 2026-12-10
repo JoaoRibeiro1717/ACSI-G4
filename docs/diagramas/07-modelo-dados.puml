@@ -1,0 +1,114 @@
+@startuml 07-modelo-dados
+' Componente do deployment: PostGIS «Base Geoespacial» (no protótipo: PostgreSQL 16)
+' Tabelas criadas pelo Hibernate a partir das entidades JPA. As ligações são referências lógicas
+' (colunas com o id da outra tabela); não há chaves estrangeiras declaradas na base de dados.
+title Base de dados (PostgreSQL) – modelo de dados
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+hide circle
+
+package "Rede – Dados de Datasets Estáticos (MAP) {O2.1.1.d}" {
+  entity linhas {
+    * id : varchar <<PK>>
+    --
+    nome : varchar
+  }
+  entity postes {
+    * id : varchar <<PK>>
+    --
+    nome : varchar
+    municipio : varchar
+  }
+  entity linha_paragem {
+    * id : bigint <<PK>>
+    --
+    linha_id : varchar <<FK linhas>>
+    {field} sentido : varchar (IDA | VOLTA)
+    ordem : int
+    poste_id : varchar <<FK postes>>
+    minutos_desde_partida : int
+    {field} UNIQUE (linha_id, sentido, ordem)
+  }
+  entity partidas {
+    * id : bigint <<PK>>
+    --
+    linha_id : varchar <<FK linhas>>
+    {field} sentido : varchar (IDA | VOLTA)
+    hora_partida : time
+  }
+  entity autocarros {
+    * matricula : varchar <<PK>>
+    --
+    linha_id : varchar <<FK linhas>>
+    operador : varchar
+  }
+}
+
+package "Dados de Utilizadores, Entidades e Permissões {O6.1.1.d}" {
+  entity tecnicos {
+    * username : varchar <<PK>>
+    --
+    municipio : varchar
+  }
+}
+
+package "Dados de Condicionamentos e Avisos de Paragem {O3.2.1.d}" {
+  entity incidentes {
+    * id : varchar <<PK>>
+    --
+    linha_id : varchar <<FK linhas>>
+    {field} sentido : varchar (IDA | VOLTA)
+    poste_id : varchar <<FK postes>>
+    {field} poste_fim_id : varchar <<FK postes>> (só corte de via)
+    tipo : varchar
+    atraso_min : int
+    {field} descricao : varchar(500)
+    {field} ambito : varchar (VIAGEM | PERIODO)
+    {field} partida : varchar (HH:mm, só viagem)
+    {field} autocarro : varchar <<FK autocarros>> (só viagem)
+    {field} inicio : bigint (ms)
+    {field} fim : bigint (ms)
+    tecnico : varchar <<FK tecnicos>>
+    municipio : varchar
+    ativo : boolean
+    {field} criado_em : bigint (ms)
+    {field} encerrado_em : bigint (ms)
+  }
+}
+
+package "Dados de Registos de Auditoria (Logs) {O6.2.d}" {
+  entity auditoria {
+    * id : bigint <<PK>> identity
+    --
+    acao : varchar
+    autor : varchar
+    municipio : varchar
+    alvo : varchar
+    resultado : varchar
+    {field} detalhes : varchar(1000)
+    {field} timestamp : bigint (ms)
+  }
+}
+
+linhas ||--o{ linha_paragem : percurso
+postes ||--o{ linha_paragem : paragem
+linhas ||--o{ partidas : horário
+linhas ||--o{ autocarros : frota
+linhas ||--o{ incidentes : linha afetada
+postes ||--o{ incidentes : local
+postes |o--o{ incidentes : fim do troço
+autocarros |o--o{ incidentes : viagem
+tecnicos ||--o{ incidentes : registou
+tecnicos }o..o{ postes : mesmo município (RBAC)
+
+note bottom of auditoria
+  Só se acrescentam linhas (RNF10).
+  autor = username do técnico ou "sistema";
+  alvo = id da linha (ou rota, nos erros).
+end note
+note right of partidas
+  hora de passagem numa paragem =
+  partidas.hora_partida
+  + linha_paragem.minutos_desde_partida
+end note
+@enduml
