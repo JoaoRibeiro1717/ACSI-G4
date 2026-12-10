@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel do Técnico Municipal – PMPU</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, "Segoe UI", sans-serif; background: #f4f6f8; color: #1d2733; }
+  header { background: #13294b; color: #fff; padding: 16px 28px; }
+  header h1 { margin: 0; font-size: 1.3rem; }
+  header p { margin: 4px 0 0; opacity: .75; font-size: .9rem; }
+  main { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; padding: 20px 28px; }
+  section { background: #fff; border-radius: 10px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  h2 { margin: 0 0 14px; font-size: 1.05rem; }
+  label { display: block; font-size: .85rem; margin: 10px 0 4px; color: #4b5866; }
+  select, input, textarea { width: 100%; padding: 8px 10px; border: 1px solid #c9d1da; border-radius: 6px; font: inherit; }
+  textarea { resize: vertical; min-height: 60px; }
+  button { margin-top: 14px; padding: 10px 16px; border: 0; border-radius: 6px; background: #1f6feb; color: #fff; font-weight: 600; cursor: pointer; }
+  button.secundario { background: #e5e9ee; color: #1d2733; margin-top: 0; padding: 6px 10px; }
+  #resultado { margin-top: 14px; padding: 10px 12px; border-radius: 6px; display: none; font-size: .9rem; }
+  .ok { background: #e3f6e8; color: #116329; display: block !important; }
+  .erro { background: #fde8e7; color: #a4211b; display: block !important; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid #eef1f4; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: .8rem; }
+  .on { background: #e3f6e8; color: #116329; } .off { background: #fde8e7; color: #a4211b; }
+  .metricas { display: flex; gap: 18px; font-size: .9rem; }
+  .metricas b { font-size: 1.2rem; display: block; }
+  a { color: #1f6feb; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PMPU · Painel do Técnico Municipal</h1>
+  <p>Registo de imprevistos e atualização dos postes informativos das paragens</p>
+</header>
+
+<main>
+  <section>
+    <h2>Registar imprevisto</h2>
+    <label for="tecnico">Técnico (simula o login)</label>
+    <select id="tecnico"></select>
+    <label for="linha">Linha afetada</label>
+    <select id="linha"></select>
+    <label for="tipo">Tipo de imprevisto</label>
+    <select id="tipo">
+      <option value="ATRASO">Atraso</option>
+      <option value="CORTE_VIA">Corte de via</option>
+      <option value="DESVIO">Desvio</option>
+      <option value="PARAGEM_SUPRIMIDA">Paragem suprimida</option>
+    </select>
+    <label for="atraso">Atraso previsto (min)</label>
+    <input id="atraso" type="number" min="0" value="15">
+    <label for="descricao">Descrição (opcional)</label>
+    <textarea id="descricao" placeholder="Ex.: obras na Av. da Liberdade"></textarea>
+    <button id="registar">Registar e enviar para os postes</button>
+    <div id="resultado"></div>
+  </section>
+
+  <section>
+    <h2>Imprevistos ativos</h2>
+    <table><thead><tr><th>ID</th><th>Linha</th><th>Tipo</th><th>Técnico</th><th></th></tr></thead>
+      <tbody id="ativos"></tbody></table>
+
+    <h2 style="margin-top:24px">Postes</h2>
+    <table><thead><tr><th>Poste</th><th>Paragem</th><th>Ecrã</th></tr></thead>
+      <tbody id="postes"></tbody></table>
+
+    <h2 style="margin-top:24px">Tempo até ao poste (RNF02: &lt; 10 s)</h2>
+    <div class="metricas" id="metricas"></div>
+  </section>
+</main>
+
+<script>
+  let rede;
+  const $ = id => document.getElementById(id);
+
+  function mostrar(texto, ok) {
+    const r = $("resultado");
+    r.textContent = texto;
+    r.className = ok ? "ok" : "erro";
+  }
+
+  async function registar() {
+    const pedido = {
+      tecnico: $("tecnico").value,
+      linhaId: $("linha").value,
+      tipo: $("tipo").value,
+      atrasoMin: Number($("atraso").value || 0),
+      descricao: $("descricao").value
+    };
+    const inicio = performance.now();
+    const r = await fetch("/api/incidentes", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pedido)
+    });
+    const corpo = await r.json();
+    const ms = Math.round(performance.now() - inicio);
+    if (r.status === 201) mostrar(`✔ Imprevisto ${corpo.id} registado (${ms} ms). Os postes da linha ${corpo.linhaId} vão ser atualizados.`, true);
+    else mostrar(`✖ ${r.status} ${corpo.erro}: ${corpo.mensagem}`, false);
+    atualizar();
+  }
+
+  async function encerrar(id) {
+    const r = await fetch(`/api/incidentes/${id}/encerrar`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tecnico: $("tecnico").value })
+    });
+    const corpo = await r.json();
+    if (r.ok) mostrar(`✔ Imprevisto ${id} encerrado.`, true);
+    else mostrar(`✖ ${r.status} ${corpo.erro}: ${corpo.mensagem}`, false);
+    atualizar();
+  }
+
+  async function atualizar() {
+    const [ativos, ligados, lat] = await Promise.all([
+      fetch("/api/incidentes/ativos").then(r => r.json()),
+      fetch("/api/postes/ligados").then(r => r.json()),
+      fetch("/api/metricas/latencia").then(r => r.json())
+    ]);
+    $("ativos").innerHTML = ativos.length === 0
+      ? `<tr><td colspan="5" style="opacity:.6">Sem imprevistos ativos</td></tr>`
+      : ativos.map(i => `<tr><td>${i.id}</td><td>${i.linhaId}</td><td>${i.tipo}</td><td>${i.tecnico}</td>
+          <td><button class="secundario" onclick="encerrar('${i.id}')">Encerrar</button></td></tr>`).join("");
+    $("postes").innerHTML = rede.postes.map(p => {
+      const n = ligados[p.id] || 0;
+      return `<tr><td><a href="poste.html?id=${p.id}" target="_blank">${p.id}</a></td><td>${p.nome}</td>
+        <td><span class="pill ${n > 0 ? "on" : "off"}">${n > 0 ? "ligado" : "desligado"}</span></td></tr>`;
+    }).join("");
+    $("metricas").innerHTML = `
+      <div><b>${lat.avisos}</b>avisos entregues</div>
+      <div><b>${lat.ultimoMs} ms</b>último</div>
+      <div><b>${lat.mediaMs} ms</b>média</div>
+      <div><b>${lat.maximoMs} ms</b>máximo</div>`;
+  }
+
+  fetch("/api/rede").then(r => r.json()).then(d => {
+    rede = d;
+    $("tecnico").innerHTML = d.tecnicos.map(t => `<option value="${t.username}">${t.username} (${t.municipio})</option>`).join("");
+    $("linha").innerHTML = d.linhas.map(l => `<option value="${l.id}">${l.id} – ${l.nome}</option>`).join("");
+    $("registar").addEventListener("click", registar);
+    atualizar();
+    setInterval(atualizar, 2000);
+  });
+</script>
+</body>
+</html>

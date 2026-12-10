@@ -1,0 +1,74 @@
+@startuml classes-observer
+' Diagrama de classes de design – Poste Informativo {O3.2.2.i} (padrão Observer)
+title Poste Informativo {O3.2.2.i} – Padrão Observer (behavioral)
+skinparam classAttributeIconSize 0
+hide empty members
+
+interface ObservadorAvisos <<Observer>> {
+  + TODOS : String = "*"
+  + posteObservado() : String
+  + atualizar(aviso : AvisoPoste) : void
+}
+
+class CentralAvisos <<Subject>> {
+  - observadores : Map<String, List<ObservadorAvisos>>
+  + registar(o : ObservadorAvisos) : void
+  + remover(o : ObservadorAvisos) : void
+  + notificar(aviso : AvisoPoste) : void
+  + ecrasLigados() : Map<String, Integer>
+  + heartbeat() : void
+}
+
+class EcraPoste <<ConcreteObserver>> {
+  - posteId : String
+  - emitter : SseEmitter
+  - entregues : Set<String>
+  + posteObservado() : String
+  + atualizar(aviso : AvisoPoste) : void
+  + enviarEstado(estado : Object) : void
+  + ping() : void
+}
+
+class MedidorLatencia <<ConcreteObserver>> {
+  - contagem : AtomicLong
+  - soma : AtomicLong
+  - maximo : AtomicLong
+  + posteObservado() : String
+  + atualizar(aviso : AvisoPoste) : void
+  + resumo() : Map<String, Object>
+}
+
+class AvisoPoste <<record>> {
+  avisoId : String
+  eventId : String
+  posteId : String
+  incidenteId : String
+  linhaId : String
+  acao : String
+  tipo : String
+  mensagem : String
+  atrasoMin : int
+  criadoEm : long
+  geradoEm : long
+}
+
+class PosteController <<RestController>> {
+  + ligar(posteId : String) : SseEmitter
+  + ligados() : Map<String, Integer>
+  + latencia() : Map<String, Object>
+  + heartbeat() : void
+}
+
+class IncidentesRoutes <<RouteBuilder>> {
+  + configure() : void
+}
+
+ObservadorAvisos <|.. EcraPoste
+ObservadorAvisos <|.. MedidorLatencia
+CentralAvisos o--> "0..*" ObservadorAvisos : observadores
+EcraPoste --> CentralAvisos : remove-se se offline
+PosteController ..> EcraPoste : cria (1 por browser)
+PosteController --> CentralAvisos : registar()
+IncidentesRoutes --> CentralAvisos : R3: notificar()
+CentralAvisos ..> AvisoPoste
+@enduml

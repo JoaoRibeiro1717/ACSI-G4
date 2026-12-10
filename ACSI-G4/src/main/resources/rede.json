@@ -1,0 +1,46 @@
+{
+  "linhas": [
+    {
+      "id": "L1",
+      "nome": "Braga ↔ Guimarães",
+      "municipios": ["Braga", "Guimarães"],
+      "frequenciaMin": 15,
+      "paragens": [
+        { "posteId": "POSTE-BRG-01", "destino": "Guimarães", "offsetMin": 2 },
+        { "posteId": "POSTE-GMR-01", "destino": "Braga", "offsetMin": 9 }
+      ]
+    },
+    {
+      "id": "L2",
+      "nome": "Braga ↔ Barcelos",
+      "municipios": ["Braga", "Barcelos"],
+      "frequenciaMin": 20,
+      "paragens": [
+        { "posteId": "POSTE-BRG-01", "destino": "Barcelos", "offsetMin": 6 },
+        { "posteId": "POSTE-BCL-01", "destino": "Braga", "offsetMin": 14 }
+      ]
+    },
+    {
+      "id": "L3",
+      "nome": "Guimarães ↔ Famalicão",
+      "municipios": ["Guimarães", "V. N. Famalicão"],
+      "frequenciaMin": 30,
+      "paragens": [
+        { "posteId": "POSTE-GMR-01", "destino": "Famalicão", "offsetMin": 4 },
+        { "posteId": "POSTE-VNF-01", "destino": "Guimarães", "offsetMin": 21 }
+      ]
+    }
+  ],
+  "postes": [
+    { "id": "POSTE-BRG-01", "nome": "Braga – Central", "municipio": "Braga" },
+    { "id": "POSTE-GMR-01", "nome": "Guimarães – Toural", "municipio": "Guimarães" },
+    { "id": "POSTE-BCL-01", "nome": "Barcelos – Centro", "municipio": "Barcelos" },
+    { "id": "POSTE-VNF-01", "nome": "Famalicão – Estação", "municipio": "V. N. Famalicão" }
+  ],
+  "tecnicos": [
+    { "username": "tecnico.braga", "municipio": "Braga" },
+    { "username": "tecnico.guimaraes", "municipio": "Guimarães" },
+    { "username": "tecnico.barcelos", "municipio": "Barcelos" },
+    { "username": "tecnico.famalicao", "municipio": "V. N. Famalicão" }
+  ]
+}

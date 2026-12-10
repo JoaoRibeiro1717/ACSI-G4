@@ -1,0 +1,35 @@
+server:
+  port: 8080
+  # 0.0.0.0 para os PCs das paragens conseguirem ligar-se a este PC pela rede
+  address: 0.0.0.0
+
+spring:
+  application:
+    name: pmpu-postes
+  datasource:
+    url: jdbc:postgresql://localhost:5432/pmpu
+    username: pmpu
+    password: pmpu
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+camel:
+  springboot:
+    name: pmpu-camel
+  component:
+    kafka:
+      brokers: localhost:9092
+
+pmpu:
+  topicos:
+    incidentes: pmpu.incidentes
+    avisos: pmpu.postes.avisos
+    auditoria: pmpu.auditoria
+    erros: pmpu.erros
+
+logging:
+  level:
+    pt.uminho.pmpu: INFO
+    org.apache.kafka: WARN

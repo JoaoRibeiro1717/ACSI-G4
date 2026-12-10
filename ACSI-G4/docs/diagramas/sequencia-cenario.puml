@@ -1,0 +1,49 @@
+@startuml sequencia-cenario
+' Diagrama de sequência do cenário: registar imprevisto → ecrãs dos postes
+title Registar imprevisto e atualizar os ecrãs dos postes (UC3.2)
+autonumber
+
+actor "Técnico municipal" as T
+participant "Painel\n{O3.2.1.i}" as P
+participant "IncidenteController" as C
+participant "RbacProtectionProxy\n{O6.1.1.c}" as X
+participant "IncidenteServiceImpl\n{O3.2.1.c}" as S
+database "PostgreSQL\n{O3.2.1.d}" as DB
+queue "pmpu.incidentes" as K1
+participant "R2 gerar-avisos\n(Camel)" as R2
+queue "pmpu.postes.avisos" as K2
+participant "R3 + CentralAvisos\n(Subject)" as CA
+participant "EcraPoste BRG-01\n(Observer)" as E1
+participant "EcraPoste GMR-01\n(Observer)" as E2
+
+T -> P : preenche imprevisto (L1, corte de via, +15 min)
+P -> C : POST /api/incidentes
+C -> X : registar(pedido)
+alt técnico fora da jurisdição da linha
+  X ->> K1 : (auditoria) ACESSO_NEGADO
+  X --> C : AcessoNegadoException
+  C --> P : 403 ACESSO_NEGADO
+else autorizado
+  X -> S : registar(pedido)
+  S -> DB : save(incidente)
+  S ->> K1 : EventoIncidente (chave = L1) [R1]
+  S --> C : incidente
+  C --> P : 201 Created
+  K1 ->> R2 : EventoIncidente
+  R2 -> R2 : validar + ignorar repetido (eventId)
+  R2 -> R2 : gerar 1 aviso por poste da L1 (Splitter)
+  R2 ->> K2 : AvisoPoste (chave = POSTE-BRG-01)
+  R2 ->> K2 : AvisoPoste (chave = POSTE-GMR-01)
+  K2 ->> CA : AvisoPoste [R3]
+  CA -> E1 : atualizar(aviso)
+  E1 ->> E1 : SSE "aviso" → ecrã mostra o aviso (< 10 s)
+  K2 ->> CA : AvisoPoste [R3]
+  CA -> E2 : atualizar(aviso)
+  alt ecrã offline
+    E2 -> CA : remover(this)
+    note right of E2 : ao religar recebe o evento\n"estado" com os imprevistos ativos
+  else ecrã ligado
+    E2 ->> E2 : SSE "aviso" → ecrã mostra o aviso
+  end
+end
+@enduml

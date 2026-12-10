@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poste informativo – PMPU</title>
+<style>
+  :root { --ambar: #ffb000; --fundo: #0b0b0b; --linha: #1f1f1f; --alerta: #ff3b30; --ok: #34c759; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fundo); color: var(--ambar); font-family: "Consolas", "DejaVu Sans Mono", monospace; min-height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 18px 28px; border-bottom: 2px solid var(--linha); }
+  #nome { font-size: 2.2rem; font-weight: bold; letter-spacing: 1px; }
+  #id { font-size: 0.9rem; opacity: .6; }
+  #relogio { font-size: 2.2rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 1.8rem; }
+  th { text-align: left; font-size: 1rem; opacity: .6; padding: 12px 28px; border-bottom: 1px solid var(--linha); }
+  td { padding: 16px 28px; border-bottom: 1px solid var(--linha); }
+  td.linha { font-weight: bold; width: 110px; }
+  td.tempo { text-align: right; width: 260px; }
+  .atraso { color: var(--alerta); font-size: 1.2rem; margin-left: 10px; }
+  #avisos { margin-top: auto; }
+  .aviso { background: var(--alerta); color: #fff; font-size: 1.6rem; padding: 18px 28px; border-top: 2px solid #000; animation: piscar 1s ease-in-out 3; }
+  .aviso small { display: block; font-size: .9rem; opacity: .85; margin-top: 4px; }
+  @keyframes piscar { 50% { opacity: .35; } }
+  footer { display: flex; justify-content: space-between; padding: 8px 28px; font-size: .9rem; opacity: .8; border-top: 1px solid var(--linha); }
+  .estado::before { content: "●"; margin-right: 6px; }
+  .ligado { color: var(--ok); } .desligado { color: var(--alerta); }
+  #erro { padding: 40px; font-size: 1.5rem; }
+</style>
+</head>
+<body>
+<header>
+  <div><div id="nome">A carregar…</div><div id="id"></div></div>
+  <div id="relogio"></div>
+</header>
+
+<table>
+  <thead><tr><th>Linha</th><th>Destino</th><th style="text-align:right">Próximo</th></tr></thead>
+  <tbody id="linhas"></tbody>
+</table>
+
+<div id="avisos"></div>
+
+<footer>
+  <span id="estado" class="estado desligado">A ligar…</span>
+  <span id="ultimo"></span>
+</footer>
+
+<script>
+  const posteId = new URLSearchParams(location.search).get("id") || "POSTE-BRG-01";
+  let linhas = [];
+  const avisos = new Map();     // incidenteId -> aviso ativo
+  const vistos = new Set();     // avisoId já tratados (ignora repetidos)
+
+  // Próxima passagem a partir da frequência da linha e do desvio (offset) desta paragem
+  function minutosAteProximo(l) {
+    const agora = new Date();
+    const min = agora.getHours() * 60 + agora.getMinutes() + agora.getSeconds() / 60;
+    const resto = ((min - l.offsetMin) % l.frequenciaMin + l.frequenciaMin) % l.frequenciaMin;
+    return Math.ceil(resto === 0 ? 0 : l.frequenciaMin - resto);
+  }
+
+  function atrasoDaLinha(linhaId) {
+    let a = 0;
+    avisos.forEach(v => { if (v.linhaId === linhaId) a = Math.max(a, v.atrasoMin || 0); });
+    return a;
+  }
+
+  function desenhar() {
+    document.getElementById("relogio").textContent = new Date().toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
+    document.getElementById("linhas").innerHTML = linhas.map(l => {
+      const atraso = atrasoDaLinha(l.linhaId);
+      const m = minutosAteProximo(l) + atraso;
+      const tempo = m <= 0 ? "A chegar" : m + " min";
+      const extra = atraso > 0 ? `<span class="atraso">(+${atraso})</span>` : "";
+      return `<tr><td class="linha">${l.linhaId}</td><td>${l.destino}</td><td class="tempo">${tempo}${extra}</td></tr>`;
+    }).join("");
+    document.getElementById("avisos").innerHTML = [...avisos.values()].map(v =>
+      `<div class="aviso">⚠ ${v.mensagem}<small>${v.incidenteId} · ${v.tipo}</small></div>`).join("");
+  }
+
+  function tratar(aviso) {
+    if (vistos.has(aviso.avisoId)) return;          // repetido
+    vistos.add(aviso.avisoId);
+    const atual = avisos.get(aviso.incidenteId);
+    if (atual && aviso.criadoEm < atual.criadoEm) return;   // chegou atrasado / fora de ordem: ignora
+    if (aviso.acao === "ENCERRADO") avisos.delete(aviso.incidenteId);
+    else avisos.set(aviso.incidenteId, aviso);
+    document.getElementById("ultimo").textContent =
+      `Último aviso: ${aviso.incidenteId} (${aviso.acao}) às ${new Date().toLocaleTimeString("pt-PT")}`;
+    desenhar();
+  }
+
+  function ligar() {
+    const fonte = new EventSource(`/api/postes/${posteId}/stream`);
+    const estado = document.getElementById("estado");
+    fonte.onopen = () => { estado.textContent = "Ligado à PMPU"; estado.className = "estado ligado"; };
+    fonte.onerror = () => { estado.textContent = "Sem ligação – a tentar religar…"; estado.className = "estado desligado"; };
+    // Ao ligar (ou religar) o servidor envia os imprevistos ativos: recupera o que se perdeu offline
+    fonte.addEventListener("estado", e => {
+      avisos.clear();
+      JSON.parse(e.data).forEach(a => avisos.set(a.incidenteId, a));
+      desenhar();
+    });
+    fonte.addEventListener("aviso", e => tratar(JSON.parse(e.data)));
+  }
+
+  fetch(`/api/rede/postes/${posteId}`)
+    .then(r => { if (!r.ok) throw new Error("Poste desconhecido: " + posteId); return r.json(); })
+    .then(d => {
+      document.getElementById("nome").textContent = d.poste.nome;
+      document.getElementById("id").textContent = d.poste.id + " · " + d.poste.municipio;
+      document.title = d.poste.nome + " – PMPU";
+      linhas = d.linhas;
+      desenhar();
+      ligar();
+      setInterval(desenhar, 15000);
+    })
+    .catch(e => { document.body.innerHTML = `<div id="erro">${e.message}</div>`; });
+</script>
+</body>
+</html>
