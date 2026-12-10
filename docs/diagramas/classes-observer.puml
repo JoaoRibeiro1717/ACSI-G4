@@ -44,10 +44,19 @@ class AvisoPoste <<record>> {
   posteId : String
   incidenteId : String
   linhaId : String
+  sentido : Sentido
+  destino : String
   acao : String
   tipo : String
+  efeito : Efeito
   mensagem : String
   atrasoMin : int
+  ambito : Ambito
+  partida : String
+  autocarro : String
+  inicio : long
+  fim : long
+  passagens : List<Passagem>
   criadoEm : long
   geradoEm : long
 }

@@ -3,7 +3,11 @@ package pt.uminho.pmpu;
 import org.junit.jupiter.api.Test;
 import pt.uminho.pmpu.avisos.AvisoPoste;
 import pt.uminho.pmpu.avisos.CentralAvisos;
+import pt.uminho.pmpu.avisos.Efeito;
 import pt.uminho.pmpu.avisos.ObservadorAvisos;
+import pt.uminho.pmpu.avisos.Passagem;
+import pt.uminho.pmpu.incidentes.Ambito;
+import pt.uminho.pmpu.rede.Sentido;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,8 +28,10 @@ class CentralAvisosTest {
     }
 
     static AvisoPoste aviso(String posteId) {
-        return new AvisoPoste("ev1:" + posteId, "ev1", posteId, "INC-1", "L1", "CRIADO", "ATRASO",
-                "Linha L1: atraso previsto de 15 min.", 15, System.currentTimeMillis(), System.currentTimeMillis());
+        return new AvisoPoste("ev1:" + posteId, "ev1", posteId, "INC-1", "L1", Sentido.IDA, "Guimarães – Toural",
+                "CRIADO", "ATRASO", Efeito.ATRASADO, "Linha L1 → Guimarães – Toural: atraso de 15 min.", 15,
+                Ambito.VIAGEM, "10:00", "AA-11-BG", 0, 0,
+                List.of(new Passagem("10:22", "10:37")), System.currentTimeMillis(), System.currentTimeMillis());
     }
 
     @Test

@@ -12,6 +12,8 @@
     --ambar: #9a5b00; --ambar-claro: #fff4dc; --raio: 10px;
   }
   * { box-sizing: border-box; }
+  /* "hidden" tem de ganhar a regras como .campo { display: flex } (senão o campo escondido continua visível) */
+  [hidden] { display: none !important; }
   body { margin: 0; font: 15px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; background: var(--fundo); color: var(--texto); }
   h1, h2, h3 { margin: 0; }
   button, input, textarea, select { font: inherit; color: inherit; }
@@ -27,8 +29,8 @@
   .sessao select { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); color: #fff; border-radius: 6px; padding: 5px 8px; }
   .sessao select option { color: var(--texto); }
 
-  main { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(380px, 1fr); gap: 20px; padding: 20px 28px; max-width: 1400px; margin: 0 auto; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  main { display: grid; grid-template-columns: minmax(400px, 1.1fr) minmax(380px, 1fr); gap: 20px; padding: 20px 28px; max-width: 1440px; margin: 0 auto; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
   .coluna { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
   section { background: var(--cartao); border-radius: var(--raio); padding: 18px 20px; box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 0 0 1px var(--linha); }
   section > h2 { font-size: 1rem; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
@@ -43,38 +45,81 @@
   .opcional { color: var(--suave); font-weight: 400; }
 
   .escolhas { display: grid; gap: 8px; }
+  .escolhas.linhas { grid-template-columns: 1fr 1fr; }
+  .escolhas.sentidos { grid-template-columns: 1fr 1fr; }
   .escolhas.tipos { grid-template-columns: repeat(4, 1fr); }
-  @media (max-width: 1100px) { .escolhas.tipos { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 1150px) { .escolhas.tipos { grid-template-columns: repeat(2, 1fr); } .escolhas.linhas { grid-template-columns: 1fr; } }
   .escolha { position: relative; }
   .escolha input { position: absolute; opacity: 0; pointer-events: none; }
-  .escolha label { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: 8px; cursor: pointer; transition: border-color .15s, background .15s; }
+  .escolha label { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: 8px; cursor: pointer; transition: border-color .15s, background .15s; height: 100%; }
   .escolha label:hover { border-color: #b8c4d3; }
   .escolha input:checked + label { border-color: var(--azul); background: var(--azul-claro); box-shadow: 0 0 0 1px var(--azul); }
   .escolha input:focus-visible + label { outline: 2px solid var(--azul); outline-offset: 2px; }
   .tipos .escolha label { flex-direction: column; text-align: center; gap: 6px; padding: 12px 6px; font-size: .86rem; }
   .tipos svg { width: 24px; height: 24px; color: var(--marinho); }
-  .linha-id { font-weight: 700; min-width: 28px; }
+  .linha-id { font-weight: 700; min-width: 26px; }
   .linha-txt { flex: 1; min-width: 0; }
-  .linha-txt small { display: block; color: var(--suave); font-size: .8rem; }
-  .etiqueta { font-size: .74rem; padding: 2px 8px; border-radius: 10px; white-space: nowrap; font-weight: 500; }
+  .linha-txt small { display: block; color: var(--suave); font-size: .78rem; }
+  .etiqueta { font-size: .72rem; padding: 2px 8px; border-radius: 10px; white-space: nowrap; font-weight: 500; }
   .etiqueta.fora { background: var(--ambar-claro); color: var(--ambar); }
   .etiqueta.dentro { background: var(--verde-claro); color: var(--verde); }
 
   .campo { display: flex; align-items: center; gap: 10px; }
   .campo input[type=number] { width: 90px; padding: 8px 10px; border: 1px solid #c9d2dd; border-radius: 6px; }
-  textarea { width: 100%; padding: 9px 11px; border: 1px solid #c9d2dd; border-radius: 6px; resize: vertical; min-height: 64px; }
+  textarea { width: 100%; padding: 9px 11px; border: 1px solid #c9d2dd; border-radius: 6px; resize: vertical; min-height: 60px; }
   input:focus, textarea:focus, select:focus { outline: 2px solid var(--azul); outline-offset: 0; border-color: transparent; }
-  .dica { font-size: .82rem; color: var(--suave); margin-top: 6px; }
+  .dica { font-size: .82rem; color: var(--suave); margin: 8px 0 0; }
   .dica.alerta { color: var(--ambar); }
+  select.fim, .sub select, .sub input[type=time] { padding: 7px 10px; border: 1px solid #c9d2dd; border-radius: 6px; background: #fff; }
+  select.fim { min-width: 260px; }
+  .sub { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; margin-top: 12px; font-size: .9rem; }
+  .sub > label { color: var(--suave); }
+  .sub select { max-width: 360px; }
+  .atalhos { display: flex; gap: 6px; flex-wrap: wrap; }
+  .atalhos button { border: 1px solid #c9d2dd; background: #fff; border-radius: 14px; padding: 3px 10px; font-size: .8rem; cursor: pointer; }
+  .atalhos button:hover { background: var(--fundo); }
+  .resumo-ambito { font-size: .82rem; color: var(--suave); margin: 0 0 10px; }
+
+  /* Percurso (escolha da paragem pela ordem) */
+  .percurso { list-style: none; margin: 0; padding: 0; }
+  .percurso li { position: relative; }
+  .percurso li::before { content: ""; position: absolute; left: 21px; top: 0; bottom: 0; width: 2px; background: #c9d2dd; }
+  .percurso li:first-child::before { top: 50%; }
+  .percurso li:last-child::before { bottom: 50%; }
+  .percurso input { position: absolute; opacity: 0; pointer-events: none; }
+  .percurso label { position: relative; display: flex; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
+  .percurso label:hover { background: var(--fundo); }
+  .percurso .ponto { width: 14px; height: 14px; margin-left: 5px; border-radius: 50%; background: #fff; border: 2px solid #8796a8; flex: none; z-index: 1; }
+  .percurso .p-nome { flex: 1; }
+  .percurso .p-nome small { color: var(--suave); margin-left: 6px; }
+  .percurso .p-min { color: var(--suave); font-size: .82rem; font-variant-numeric: tabular-nums; }
+  .percurso input:checked + label { background: var(--azul-claro); }
+  .percurso input:checked + label .ponto { background: var(--azul); border-color: var(--azul); }
+  .percurso li.troco .ponto { background: var(--vermelho); border-color: var(--vermelho); }
+  .percurso input:focus-visible + label { outline: 2px solid var(--azul); }
 
   /* Pré-visualização */
   .previa { background: #f7f9fb; border: 1px dashed #c9d2dd; border-radius: 8px; padding: 14px; margin-top: 4px; }
-  .previa h3 { margin-bottom: 8px; }
-  .ecra { background: #0d1b2e; color: #ffd166; border-radius: 6px; padding: 10px 12px; font-weight: 600; font-size: .92rem; margin-bottom: 10px; }
+  .previa h3 { font-size: .88rem; margin-bottom: 10px; display: flex; justify-content: space-between; gap: 10px; }
+  .previa h3 small { font-weight: 400; color: var(--suave); }
+  .previa table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+  .previa td { padding: 8px 6px; border-top: 1px solid var(--linha); vertical-align: top; }
+  .previa tr:first-child td { border-top: 0; }
+  .previa td.ord { color: var(--suave); width: 22px; }
+  .previa td.horas { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+  .previa tr.igual td { color: var(--suave); }
+  .previa s { color: var(--suave); }
+  .previa .nova { color: var(--vermelho); font-weight: 600; }
+  .ecra { margin-top: 5px; background: #0d1b2e; color: #ffd166; border-radius: 5px; padding: 6px 9px; font-size: .82rem; font-weight: 600; }
   .ecra::before { content: "⚠ "; }
-  .previa ul { margin: 0; padding: 0; list-style: none; font-size: .88rem; }
-  .previa li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; }
-  .previa li span:last-child { color: var(--suave); }
+  .efeito { font-size: .72rem; padding: 1px 7px; border-radius: 9px; font-weight: 600; white-space: nowrap; }
+  .efeito.SEM_ALTERACAO { background: #eceff3; color: var(--suave); }
+  .efeito.ATRASADO, .efeito.AVISO { background: var(--ambar-claro); color: var(--ambar); }
+  .efeito.SEM_SERVICO { background: var(--vermelho-claro); color: var(--vermelho); }
+  .erro-previa { color: var(--vermelho); font-size: .88rem; margin: 0; }
+  .ligacao { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .ligacao.on { background: var(--verde); }
+  .ligacao.off { background: #c3ccd6; }
 
   .acoes { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
   .btn { border: 0; border-radius: 7px; padding: 10px 18px; font-weight: 600; cursor: pointer; background: var(--azul); color: #fff; }
@@ -93,17 +138,19 @@
   .cartao .cab { display: flex; align-items: center; gap: 10px; }
   .cartao .cab h3 { font-size: .95rem; flex: 1; min-width: 0; }
   .cartao .meta { color: var(--suave); font-size: .82rem; margin-top: 4px; }
-  .cartao .msg { margin-top: 8px; font-size: .88rem; }
+  .cartao .msg { margin-top: 6px; font-size: .88rem; }
   .imprevisto { border-left: 4px solid var(--ambar); }
-  .tipo-chip { display: inline-flex; align-items: center; gap: 5px; font-size: .8rem; background: var(--ambar-claro); color: var(--ambar); padding: 2px 8px; border-radius: 10px; font-weight: 500; }
+  .tipo-chip { display: inline-flex; align-items: center; gap: 5px; font-size: .8rem; background: var(--ambar-claro); color: var(--ambar); padding: 2px 8px; border-radius: 10px; font-weight: 500; margin-right: 6px; }
   .tipo-chip svg { width: 14px; height: 14px; }
 
-  .paragens { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+  .paragens { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
   .paragem.realce { border-color: var(--azul); box-shadow: 0 0 0 1px var(--azul); }
-  .estado { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 500; }
+  .estado { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 500; white-space: nowrap; }
   .estado::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-  .estado.on { color: var(--verde); } .estado.off { color: var(--vermelho); }
-  .aviso-ecra { margin-top: 8px; font-size: .84rem; background: var(--ambar-claro); color: #6b4000; padding: 6px 8px; border-radius: 6px; }
+  .estado.on { color: var(--verde); }
+  .estado.off { color: var(--vermelho); }
+  .aviso-ecra { margin-top: 8px; font-size: .82rem; background: var(--ambar-claro); color: #6b4000; padding: 6px 8px; border-radius: 6px; }
+  .aviso-ecra.SEM_SERVICO { background: var(--vermelho-claro); color: var(--vermelho); }
   .normal { margin-top: 8px; font-size: .84rem; color: var(--suave); }
 
   /* Registo de atividade */
@@ -120,7 +167,8 @@
 
   .rnf { grid-column: 1 / -1; color: var(--suave); font-size: .82rem; text-align: center; padding-bottom: 8px; font-variant-numeric: tabular-nums; }
   .rnf b { color: var(--texto); font-weight: 600; }
-  .rnf .cumpre { color: var(--verde); } .rnf .falha { color: var(--vermelho); }
+  .rnf .cumpre { color: var(--verde); }
+  .rnf .falha { color: var(--vermelho); }
 </style>
 </head>
 <body>
@@ -140,30 +188,70 @@
       <h2>Registar imprevisto</h2>
 
       <div class="passo">
-        <h3><span class="num">1</span> Linha afetada</h3>
-        <div class="escolhas" id="linhas"></div>
+        <h3><span class="num"></span> Linha</h3>
+        <div class="escolhas linhas" id="linhas"></div>
         <p class="dica alerta" id="dica-linha" hidden></p>
       </div>
 
       <div class="passo">
-        <h3><span class="num">2</span> Tipo de imprevisto</h3>
+        <h3><span class="num"></span> Sentido</h3>
+        <div class="escolhas sentidos" id="sentidos"></div>
+      </div>
+
+      <div class="passo">
+        <h3><span class="num"></span> Tipo de imprevisto</h3>
         <div class="escolhas tipos" id="tipos"></div>
       </div>
 
+      <div class="passo">
+        <h3><span class="num"></span> <span id="titulo-local">Onde ocorre</span></h3>
+        <ul class="percurso" id="percurso"></ul>
+        <div class="campo" id="campo-fim" hidden style="margin-top:10px">
+          <label for="fim">até</label>
+          <select id="fim" class="fim"></select>
+        </div>
+        <p class="dica" id="dica-local"></p>
+      </div>
+
+      <div class="passo">
+        <h3><span class="num"></span> Quando</h3>
+        <div class="escolhas sentidos" id="ambitos">
+          <div class="escolha">
+            <input type="radio" name="ambito" id="ambito-VIAGEM" value="VIAGEM">
+            <label for="ambito-VIAGEM"><span class="linha-txt">Uma viagem<small>só o autocarro escolhido</small></span></label>
+          </div>
+          <div class="escolha">
+            <input type="radio" name="ambito" id="ambito-PERIODO" value="PERIODO">
+            <label for="ambito-PERIODO"><span class="linha-txt">Um período<small>todas as viagens que passam no local entre o início e o fim</small></span></label>
+          </div>
+        </div>
+        <div class="sub" id="campos-viagem">
+          <label for="viagem">Viagem</label><select id="viagem"></select>
+          <label for="autocarro">Autocarro</label><select id="autocarro"></select>
+        </div>
+        <div class="sub" id="campos-periodo">
+          <label for="inicio">Início</label><div><input type="time" id="inicio"></div>
+          <label for="fim-periodo">Fim</label>
+          <div class="atalhos"><input type="time" id="fim-periodo">
+            <button type="button" data-duracao="30">+30 min</button><button type="button" data-duracao="60">+1 h</button>
+            <button type="button" data-duracao="120">+2 h</button><button type="button" data-duracao="240">+4 h</button></div>
+        </div>
+        <p class="dica" id="dica-ambito"></p>
+      </div>
+
       <div class="passo" id="passo-atraso">
-        <h3><span class="num">3</span> Atraso previsto <span class="opcional" id="atraso-opcional">(opcional)</span></h3>
+        <h3><span class="num"></span> Atraso previsto <span class="opcional" id="atraso-opcional">(opcional)</span></h3>
         <div class="campo"><input id="atraso" type="number" min="0" max="240" value="15"> minutos</div>
       </div>
 
       <div class="passo">
-        <h3><span class="num" id="num-descricao">4</span> Descrição <span class="opcional">(opcional)</span></h3>
+        <h3><span class="num"></span> Descrição <span class="opcional">(opcional)</span></h3>
         <textarea id="descricao" maxlength="200" placeholder="Ex.: obras na Av. da Liberdade"></textarea>
       </div>
 
-      <div class="previa" id="previa">
-        <h3>Pré-visualização</h3>
-        <div class="ecra" id="previa-texto"></div>
-        <ul id="previa-paragens"></ul>
+      <div class="previa">
+        <h3>Pré-visualização <small>o que cada paragem vai mostrar</small></h3>
+        <div id="previa"></div>
       </div>
 
       <div class="acoes">
@@ -201,51 +289,56 @@
     DESVIO: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20V10a4 4 0 0 1 4-4h8"/><path d="M15 3l3 3-3 3"/></svg>',
     PARAGEM_SUPRIMIDA: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="3" width="14" height="12" rx="2"/><path d="M12 15v6M9 7l6 4M15 7l-6 4"/></svg>'
   };
+  // atraso: obrigatório / opcional / não se aplica · local: título do passo 4 · dica: a regra, em linguagem simples
   const TIPOS = [
-    { id: "ATRASO", nome: "Atraso", atraso: "obrigatorio" },
-    { id: "CORTE_VIA", nome: "Corte de via", atraso: "opcional" },
-    { id: "DESVIO", nome: "Desvio", atraso: "nao" },
-    { id: "PARAGEM_SUPRIMIDA", nome: "Paragem suprimida", atraso: "nao" }
+    { id: "ATRASO", nome: "Atraso", atraso: "obrigatorio", ambito: "VIAGEM", local: "Onde ocorre",
+      dica: "Esta paragem e as seguintes ficam atrasadas; as anteriores não mudam." },
+    { id: "CORTE_VIA", nome: "Corte de via", atraso: "opcional", ambito: "PERIODO", local: "Troço cortado: de",
+      dica: "As paragens do troço ficam sem serviço; as seguintes ficam atrasadas se indicar atraso." },
+    { id: "DESVIO", nome: "Desvio", atraso: "opcional", ambito: "PERIODO", local: "Onde começa o desvio",
+      dica: "Esta paragem e as seguintes recebem o aviso de desvio (e o atraso, se o indicar)." },
+    { id: "PARAGEM_SUPRIMIDA", nome: "Paragem suprimida", atraso: "nao", ambito: "PERIODO", local: "Paragem suprimida",
+      dica: "Só esta paragem é afetada." }
   ];
+  const EFEITOS = { SEM_ALTERACAO: "sem alteração", ATRASADO: "atrasada", SEM_SERVICO: "sem serviço", AVISO: "aviso", NORMALIZADO: "normalizado" };
   const nomeTipo = id => (TIPOS.find(t => t.id === id) || { nome: id }).nome;
+  const nomeSentido = s => s === "IDA" ? "ida" : "volta";
 
   // ---------- Estado ----------
   let rede = null;
   let ativos = [];
   let ligados = {};
+  let avisosPorPoste = {};
+  let previsao = null;          // última resposta de POST /api/incidentes/previsao
+  let pedidoPrevisao = 0;       // para ignorar respostas fora de ordem
+  let temporizador = null;
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const marcado = nome => document.querySelector(`input[name=${nome}]:checked`)?.value;
 
   const tecnicoAtual = () => rede.tecnicos.find(t => t.username === $("tecnico").value);
-  const linhaAtual = () => rede.linhas.find(l => l.id === document.querySelector('input[name=linha]:checked')?.value);
-  const tipoAtual = () => TIPOS.find(t => t.id === document.querySelector('input[name=tipo]:checked')?.value);
   const linhaPorId = id => rede.linhas.find(l => l.id === id);
-  const postePorId = id => rede.postes.find(p => p.id === id);
+  const linhaAtual = () => linhaPorId(marcado("linha"));
+  const tipoAtual = () => TIPOS.find(t => t.id === marcado("tipo"));
+  const sentidoDe = (linha, s) => linha?.sentidos.find(x => x.sentido === s);
+  const sentidoAtual = () => sentidoDe(linhaAtual(), marcado("sentido"));
+  const nomePoste = id => rede.postes.find(p => p.id === id)?.nome || id;
   const naArea = (linha, tec) => !!(linha && tec && linha.municipios.includes(tec.municipio));
-
-  /** Mesmo texto que GeradorAvisos.mensagem(...) no servidor – manter os dois iguais. */
-  function textoAviso(tipo, linhaId, atrasoMin, descricao) {
-    let base;
-    switch (tipo) {
-      case "ATRASO": base = `Linha ${linhaId}: atraso previsto de ${atrasoMin} min.`; break;
-      case "DESVIO": base = `Linha ${linhaId}: percurso desviado.`; break;
-      case "CORTE_VIA": base = `Linha ${linhaId}: corte de via no percurso` + (atrasoMin > 0 ? ` (atraso de ${atrasoMin} min).` : "."); break;
-      case "PARAGEM_SUPRIMIDA": base = `Linha ${linhaId}: paragem suprimida temporariamente.`; break;
-      default: base = `Linha ${linhaId}.`;
-    }
-    const d = (descricao || "").trim();
-    return d ? `${base} ${d}` : base;
-  }
+  const estaLigado = posteId => (ligados[posteId] || 0) > 0;
 
   function haQuantoTempo(ms) {
     const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
     if (s < 60) return "há poucos segundos";
     const m = Math.floor(s / 60);
     if (m < 60) return `há ${m} min`;
-    const h = Math.floor(m / 60);
-    return `há ${h} h ${m % 60} min`;
+    return `há ${Math.floor(m / 60)} h ${m % 60} min`;
   }
   const hora = ms => new Date(ms).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const hhmm = ms => new Date(ms).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
+  const diaHora = ms => new Date(ms).toLocaleString("pt-PT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const paraMin = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+  const paraTxt = min => { const m = ((min % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+  const agoraMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
   // ---------- Sessão ----------
   function mudarSessao() {
@@ -254,25 +347,32 @@
     localStorage.setItem("pmpu.tecnico", t.username);
     desenharLinhas();
     desenharAtivos();
-    atualizarFormulario();
+    mudouLinha();
   }
 
-  // ---------- Formulário ----------
+  // ---------- Formulário: linha → sentido → tipo → local ----------
   function desenharLinhas() {
     const tec = tecnicoAtual();
-    const escolhida = linhaAtual()?.id
-      || rede.linhas.find(l => naArea(l, tec))?.id
-      || rede.linhas[0].id;
+    const escolhida = rede.linhas.find(l => naArea(l, tec))?.id || rede.linhas[0].id;
     $("linhas").innerHTML = rede.linhas.map(l => {
       const dentro = naArea(l, tec);
       return `<div class="escolha">
-        <input type="radio" name="linha" id="linha-${l.id}" value="${l.id}" ${l.id === escolhida ? "checked" : ""}>
-        <label for="linha-${l.id}">
+        <input type="radio" name="linha" id="linha-${esc(l.id)}" value="${esc(l.id)}" ${l.id === escolhida ? "checked" : ""}>
+        <label for="linha-${esc(l.id)}">
           <span class="linha-id">${esc(l.id)}</span>
-          <span class="linha-txt">${esc(l.nome)}<small>${l.paragens.length} paragens · ${esc(l.municipios.join(", "))}</small></span>
-          <span class="etiqueta ${dentro ? "dentro" : "fora"}">${dentro ? "na sua área" : "fora da sua área"}</span>
+          <span class="linha-txt">${esc(l.nome)}<small>${l.sentidos[0].paragens.length} paragens · ${esc(l.municipios.join(", "))}</small></span>
+          <span class="etiqueta ${dentro ? "dentro" : "fora"}">${dentro ? "na sua área" : "fora da área"}</span>
         </label></div>`;
     }).join("");
+  }
+
+  function desenharSentidos() {
+    const linha = linhaAtual();
+    const atual = marcado("sentido") || "IDA";
+    $("sentidos").innerHTML = linha.sentidos.map(s => `<div class="escolha">
+        <input type="radio" name="sentido" id="sentido-${s.sentido}" value="${s.sentido}" ${s.sentido === atual ? "checked" : ""}>
+        <label for="sentido-${s.sentido}"><span class="linha-txt">→ ${esc(s.destino)}<small>${nomeSentido(s.sentido)} · parte de ${esc(s.paragens[0].nome)}</small></span></label>
+      </div>`).join("");
   }
 
   function desenharTipos() {
@@ -281,44 +381,210 @@
         <label for="tipo-${t.id}">${ICONES[t.id]}<span>${t.nome}</span></label></div>`).join("");
   }
 
+  /** As paragens do sentido escolhido, pela ordem do percurso. Por omissão, a 2.ª (para se ver o "antes" e o "depois"). */
+  function desenharPercurso() {
+    const s = sentidoAtual();
+    const atual = marcado("local");
+    const escolhido = s.paragens.some(p => p.posteId === atual) ? atual : s.paragens[Math.min(1, s.paragens.length - 1)].posteId;
+    $("percurso").innerHTML = s.paragens.map(p => `<li data-poste="${esc(p.posteId)}">
+        <input type="radio" name="local" id="local-${esc(p.posteId)}" value="${esc(p.posteId)}" ${p.posteId === escolhido ? "checked" : ""}>
+        <label for="local-${esc(p.posteId)}"><span class="ponto"></span>
+          <span class="p-nome">${esc(p.nome)}<small>${esc(p.municipio)}</small></span>
+          <span class="p-min">${p.minutosDesdePartida} min</span></label></li>`).join("");
+    desenharFim();
+  }
+
+  /** Fim do troço (só no corte de via): paragens a partir do início escolhido. */
+  function desenharFim() {
+    const s = sentidoAtual(), inicio = marcado("local");
+    const ordemInicio = s.paragens.find(p => p.posteId === inicio)?.ordem || 1;
+    const atual = $("fim").value;
+    const opcoes = s.paragens.filter(p => p.ordem >= ordemInicio);
+    $("fim").innerHTML = opcoes.map(p =>
+      `<option value="${esc(p.posteId)}">${p.posteId === inicio ? "a mesma paragem (só esta)" : esc(p.nome)}</option>`).join("");
+    if (opcoes.some(p => p.posteId === atual)) $("fim").value = atual;
+  }
+
+  /**
+   * Viagens à escolha: as que passam no local do imprevisto entre 30 min atrás e 4 h à frente,
+   * mostrando a hora de partida e a hora a que passam no local. Por omissão, a próxima a passar no local.
+   */
+  function desenharViagens() {
+    const s = sentidoAtual(), local = s.paragens.find(p => p.posteId === marcado("local"));
+    const atual = $("viagem").value, agora = agoraMin();
+    const viagens = s.partidas.map(partida => {
+      const noLocal = paraMin(partida) + local.minutosDesdePartida;
+      let delta = ((noLocal - agora) % 1440 + 1440) % 1440;
+      if (delta > 1440 - 30) delta -= 1440;
+      return { partida, noLocal: paraTxt(noLocal), delta };
+    }).filter(v => v.delta <= 240).sort((a, b) => a.delta - b.delta);
+    $("viagem").innerHTML = viagens.map(v =>
+      `<option value="${v.partida}">partida ${v.partida} · em ${esc(local.nome)} às ${v.noLocal}${v.delta < 0 ? " (já devia ter passado)" : ""}</option>`).join("");
+    const proxima = viagens.find(v => v.delta >= 0) || viagens[0];
+    $("viagem").value = viagens.some(v => v.partida === atual) ? atual : proxima?.partida;
+  }
+
+  function desenharAutocarros() {
+    const linha = linhaAtual(), atual = $("autocarro").value;
+    const lista = rede.autocarros.filter(a => a.linhaId === linha.id);
+    $("autocarro").innerHTML = lista.map(a => `<option value="${esc(a.matricula)}">${esc(a.matricula)} · ${esc(a.operador)}</option>`).join("");
+    if (lista.some(a => a.matricula === atual)) $("autocarro").value = atual;
+  }
+
+  /** Período por omissão: de agora a daqui a 1 h. */
+  function prepararPeriodo() {
+    if (!$("inicio").value) $("inicio").value = paraTxt(agoraMin());
+    if (!$("fim-periodo").value) $("fim-periodo").value = paraTxt(paraMin($("inicio").value) + 60);
+  }
+
+  /** Converte as horas do período em instantes (ms): hoje; se o fim for antes do início, é no dia seguinte. */
+  function periodoMs() {
+    const base = new Date(); base.setSeconds(0, 0);
+    const em = t => { const d = new Date(base); d.setHours(...t.split(":").map(Number)); return d.getTime(); };
+    const inicio = em($("inicio").value || paraTxt(agoraMin()));
+    let fim = em($("fim-periodo").value || paraTxt(agoraMin() + 60));
+    if (fim <= inicio) fim += 24 * 3600 * 1000;
+    return { inicio, fim };
+  }
+
+  function mudouLinha() { desenharSentidos(); desenharPercurso(); desenharViagens(); desenharAutocarros(); atualizarFormulario(); }
+  function mudouSentido() { desenharPercurso(); desenharViagens(); atualizarFormulario(); }
+
   function atrasoPedido() {
-    const t = tipoAtual();
-    return t.atraso === "nao" ? 0 : Math.max(0, Number($("atraso").value || 0));
+    return tipoAtual().atraso === "nao" ? 0 : Math.max(0, Number($("atraso").value || 0));
+  }
+
+  function pedidoAtual() {
+    const tipo = tipoAtual(), local = marcado("local");
+    const pedido = {
+      tecnico: $("tecnico").value,
+      linhaId: linhaAtual().id,
+      sentido: marcado("sentido"),
+      posteId: local,
+      posteFimId: tipo.id === "CORTE_VIA" && $("fim").value && $("fim").value !== local ? $("fim").value : null,
+      tipo: tipo.id,
+      atrasoMin: atrasoPedido(),
+      descricao: $("descricao").value.trim()
+    };
+    const ambito = marcado("ambito");
+    if (ambito === "VIAGEM") return { ...pedido, ambito, partida: $("viagem").value, autocarro: $("autocarro").value };
+    return { ...pedido, ambito, ...periodoMs() };
   }
 
   function atualizarFormulario() {
     const linha = linhaAtual(), tipo = tipoAtual(), tec = tecnicoAtual();
 
     // Atraso só quando o tipo o justifica
+    const mudouTipo = $("atraso").dataset.tipo !== tipo.id;
     $("passo-atraso").hidden = tipo.atraso === "nao";
     $("atraso-opcional").hidden = tipo.atraso !== "opcional";
-    if (tipo.atraso === "opcional" && document.activeElement !== $("atraso") && $("atraso").dataset.tipo !== tipo.id) $("atraso").value = 0;
-    if (tipo.atraso === "obrigatorio" && $("atraso").dataset.tipo !== tipo.id && Number($("atraso").value) === 0) $("atraso").value = 15;
+    if (mudouTipo && tipo.atraso === "obrigatorio" && Number($("atraso").value) < 1) $("atraso").value = 15;
+    if (mudouTipo && tipo.atraso === "opcional") $("atraso").value = 0;
     $("atraso").dataset.tipo = tipo.id;
-    $("num-descricao").textContent = tipo.atraso === "nao" ? "3" : "4";
 
-    // Aviso de jurisdição (pode escolher na mesma, para demonstrar o 403)
+    // Âmbito: por omissão viagem no atraso e período nos outros (o técnico pode trocar)
+    if (mudouTipo || !marcado("ambito")) $(`ambito-${tipo.ambito}`).checked = true;
+    const viagem = marcado("ambito") === "VIAGEM";
+    $("campos-viagem").hidden = !viagem;
+    $("campos-periodo").hidden = viagem;
+    if (!viagem) prepararPeriodo();
+    $("dica-ambito").textContent = viagem
+      ? "Só essa viagem muda, nas paragens a seguir ao local. Encerra-se sozinho quando o autocarro chega ao fim da linha."
+      : "Mudam as viagens que passam no local neste intervalo. Encerra-se sozinho no fim do período e os ecrãs voltam ao normal.";
+
+    // Numeração dos passos visíveis
+    let n = 0;
+    document.querySelectorAll(".passo").forEach(p => { if (!p.hidden) p.querySelector(".num").textContent = ++n; });
+
+    // Local: paragem ou troço
+    $("titulo-local").textContent = tipo.local;
+    $("campo-fim").hidden = tipo.id !== "CORTE_VIA";
+    $("dica-local").textContent = tipo.dica;
+    marcarTroco();
+
+    // Jurisdição (pode escolher na mesma, para demonstrar o 403)
     const dentro = naArea(linha, tec);
     $("dica-linha").hidden = dentro;
     $("dica-linha").textContent = dentro ? "" :
       `A linha ${linha.id} não serve ${tec.municipio}: o pedido vai ser recusado (403 – RBAC, RNF09).`;
 
-    // Pré-visualização
-    $("previa-texto").textContent = textoAviso(tipo.id, linha.id, atrasoPedido(), $("descricao").value);
-    $("previa-paragens").innerHTML = `<li><b>${linha.paragens.length} paragens afetadas</b><span></span></li>` +
-      linha.paragens.map(p => {
-        const poste = postePorId(p.posteId);
-        const on = (ligados[p.posteId] || 0) > 0;
-        return `<li><span>${esc(poste?.nome || p.posteId)} <span style="color:var(--suave)">→ ${esc(p.destino)}</span></span>
-          <span>${on ? "ecrã ligado" : "ecrã desligado – recebe ao religar"}</span></li>`;
-      }).join("");
+    agendarPrevisao();
+  }
 
-    const invalido = tipo.atraso === "obrigatorio" && atrasoPedido() < 1;
-    $("registar").disabled = invalido;
-    $("registar").title = invalido ? "Indique o atraso em minutos" : "";
+  /** Pinta a vermelho as restantes paragens do troço cortado. */
+  function marcarTroco() {
+    const p = pedidoAtual(), s = sentidoAtual();
+    const ordem = id => s.paragens.find(x => x.posteId === id)?.ordem;
+    const ini = ordem(p.posteId), fim = p.posteFimId ? ordem(p.posteFimId) : ini;
+    document.querySelectorAll("#percurso li").forEach(li => {
+      const o = ordem(li.dataset.poste);
+      li.classList.toggle("troco", p.tipo === "CORTE_VIA" && o > ini && o <= fim);
+    });
+  }
+
+  // ---------- Pré-visualização (o cálculo é do servidor: POST /api/incidentes/previsao) ----------
+  function agendarPrevisao() {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(pedirPrevisao, 200);
     desenharParagens();
   }
 
+  async function pedirPrevisao() {
+    const n = ++pedidoPrevisao;
+    let nova;
+    try {
+      const r = await fetch("/api/incidentes/previsao", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pedidoAtual())
+      });
+      const corpo = await lerCorpo(r);
+      nova = r.ok ? corpo : { erro: corpo.mensagem || `Erro ${r.status}` };
+    } catch {
+      nova = { erro: "Sem ligação ao servidor." };
+    }
+    if (n !== pedidoPrevisao) return;   // entretanto pediu-se outra pré-visualização
+    previsao = nova;
+    desenharPrevisao();
+  }
+
+  /** Só as passagens afetadas (as outras mantêm a hora). */
+  function horasTxt(efeito, passagens) {
+    if (efeito === "SEM_ALTERACAO") return "—";
+    if (passagens.length === 0) return `<span class="dica">já passou</span>`;
+    const max = 3;
+    return passagens.slice(0, max).map(p => {
+      if (efeito === "SEM_SERVICO") return `<s>${p.horaPrevista}</s>`;
+      if (p.novaHora !== p.horaPrevista) return `<s>${p.horaPrevista}</s> <span class="nova">${p.novaHora}</span>`;
+      return p.horaPrevista;
+    }).join("<br>") + (passagens.length > max ? `<br><span class="dica">+${passagens.length - max}</span>` : "");
+  }
+
+  function resumoAmbito(x) {
+    return x.ambito === "VIAGEM"
+      ? `Viagem com partida às ${esc(x.partida)} de ${diaHora(x.inicio).split(",")[0]} · autocarro ${esc(x.autocarro)} · encerra-se às ${hhmm(x.fim)}`
+      : `Período de ${diaHora(x.inicio)} a ${diaHora(x.fim)} · encerra-se automaticamente no fim`;
+  }
+
+  function desenharPrevisao() {
+    if (!previsao) return;
+    if (previsao.erro) {
+      $("previa").innerHTML = `<p class="erro-previa">${esc(previsao.erro)}</p>`;
+      $("registar").disabled = true;
+      return;
+    }
+    $("registar").disabled = false;
+    const afetadas = previsao.paragens.filter(p => p.efeito !== "SEM_ALTERACAO").length;
+    $("previa").innerHTML = `<p class="resumo-ambito">${resumoAmbito(previsao)}</p><table>${previsao.paragens.map(p => `
+      <tr class="${p.efeito === "SEM_ALTERACAO" ? "igual" : ""}">
+        <td class="ord">${p.ordem}</td>
+        <td><span class="ligacao ${estaLigado(p.posteId) ? "on" : "off"}" title="${estaLigado(p.posteId) ? "ecrã ligado" : "ecrã desligado – recebe o aviso ao religar"}"></span>${esc(p.nome)}
+          ${p.mensagem ? `<div class="ecra">${esc(p.mensagem)}</div>` : ""}</td>
+        <td><span class="efeito ${p.efeito}">${EFEITOS[p.efeito]}</span></td>
+        <td class="horas">${horasTxt(p.efeito, p.passagens)}</td>
+      </tr>`).join("")}</table>
+      <p class="dica">${afetadas} de ${previsao.paragens.length} paragens recebem aviso · sentido ${nomeSentido(previsao.sentido)} (→ ${esc(previsao.destino)}); o outro sentido não muda.</p>`;
+  }
+
+  // ---------- Ações ----------
   function mostrar(texto, ok) {
     const r = $("resultado");
     r.textContent = texto;
@@ -330,14 +596,8 @@
   }
 
   async function registar() {
-    const linha = linhaAtual(), tipo = tipoAtual();
-    const pedido = {
-      tecnico: $("tecnico").value,
-      linhaId: linha.id,
-      tipo: tipo.id,
-      atrasoMin: atrasoPedido(),
-      descricao: $("descricao").value.trim()
-    };
+    const pedido = pedidoAtual();
+    const afetadas = previsao?.paragens?.filter(p => p.efeito !== "SEM_ALTERACAO").length ?? 0;
     $("registar").disabled = true;
     try {
       const r = await fetch("/api/incidentes", {
@@ -345,14 +605,14 @@
       });
       const corpo = await lerCorpo(r);
       if (r.status === 201) {
-        mostrar(`Imprevisto ${corpo.id} registado. A enviar para ${linha.paragens.length} postes da linha ${linha.id}.`, true);
+        mostrar(`Imprevisto ${corpo.id} registado. A enviar para ${afetadas} ${afetadas === 1 ? "poste" : "postes"} da linha ${pedido.linhaId}.`, true);
         $("descricao").value = "";
       } else if (r.status === 403) {
         mostrar(`Acesso negado (403): ${corpo.mensagem || "sem permissão para esta linha."}`, false);
       } else {
         mostrar(`Erro ${r.status}: ${corpo.mensagem || "não foi possível registar o imprevisto."}`, false);
       }
-    } catch (e) {
+    } catch {
       mostrar("Sem ligação ao servidor.", false);
     }
     atualizarFormulario();
@@ -366,10 +626,10 @@
         body: JSON.stringify({ tecnico: $("tecnico").value })
       });
       const corpo = await lerCorpo(r);
-      if (r.ok) mostrar(`Imprevisto ${id} encerrado. Os postes vão deixar de mostrar o aviso.`, true);
+      if (r.ok) mostrar(`Imprevisto ${id} encerrado. Os postes voltam ao horário normal.`, true);
       else if (r.status === 403) mostrar(`Acesso negado (403): ${corpo.mensagem || ""}`, false);
       else mostrar(`Erro ${r.status}: ${corpo.mensagem || "não foi possível encerrar."}`, false);
-    } catch (e) {
+    } catch {
       mostrar("Sem ligação ao servidor.", false);
     }
     atualizar();
@@ -380,18 +640,26 @@
     $("n-ativos").textContent = ativos.length;
     const tec = tecnicoAtual();
     $("ativos").innerHTML = ativos.length === 0
-      ? `<p class="vazio">Sem imprevistos ativos. Todos os postes mostram o serviço normal.</p>`
+      ? `<p class="vazio">Sem imprevistos ativos. Todos os postes mostram o horário normal.</p>`
       : ativos.map(i => {
           const l = linhaPorId(i.linhaId);
+          const s = sentidoDe(l, i.sentido);
+          const local = i.posteFimId
+            ? `entre ${esc(nomePoste(i.posteId))} e ${esc(nomePoste(i.posteFimId))}`
+            : `em ${esc(nomePoste(i.posteId))}`;
           const atraso = i.atrasoMin > 0 ? ` · +${i.atrasoMin} min` : "";
-          const fora = naArea(l, tec) ? "" : ` <span class="etiqueta fora">fora da sua área</span>`;
+          const fora = naArea(l, tec) ? "" : `<span class="etiqueta fora">fora da sua área</span>`;
           return `<div class="cartao imprevisto">
             <div class="cab">
               <h3>${esc(i.linhaId)} · ${esc(l?.nome || "")}</h3>
               <button class="btn sec" data-encerrar="${esc(i.id)}">Encerrar</button>
             </div>
             <div class="meta"><span class="tipo-chip">${ICONES[i.tipo] || ""}${esc(nomeTipo(i.tipo))}${atraso}</span>${fora}</div>
-            ${i.descricao ? `<div class="msg">${esc(i.descricao)}</div>` : ""}
+            <div class="msg">${local} · sentido → ${esc(s?.destino || i.sentido)}</div>
+            <div class="meta">${i.ambito === "VIAGEM"
+              ? `Só a viagem das ${esc(i.partida)} (${esc(i.autocarro)})`
+              : `Das ${hhmm(i.inicio)} às ${hhmm(i.fim)}`} · encerra-se sozinho às ${hhmm(i.fim)}</div>
+            ${i.descricao ? `<div class="meta">${esc(i.descricao)}</div>` : ""}
             <div class="meta">Registado ${haQuantoTempo(i.criadoEm)} por ${esc(i.tecnico)} · ${esc(i.id)}</div>
           </div>`;
         }).join("");
@@ -399,19 +667,20 @@
 
   function desenharParagens() {
     if (!rede) return;
-    const realce = new Set((linhaAtual()?.paragens || []).map(p => p.posteId));
-    const nLigados = rede.postes.filter(p => (ligados[p.id] || 0) > 0).length;
-    $("n-ligados").textContent = `${nLigados}/${rede.postes.length} ligadas`;
+    const s = sentidoAtual();
+    const realce = new Set((s?.paragens || []).map(p => p.posteId));
+    const nLigados = rede.postes.filter(p => estaLigado(p.id)).length;
+    $("n-ligados").textContent = `${nLigados}/${rede.postes.length} com ecrã ligado`;
     $("paragens").innerHTML = rede.postes.map(p => {
       const n = ligados[p.id] || 0;
-      const linhas = rede.linhas.filter(l => l.paragens.some(x => x.posteId === p.id)).map(l => l.id);
-      const avisos = ativos.filter(i => linhas.includes(i.linhaId))
-        .map(i => `<div class="aviso-ecra">⚠ ${esc(textoAviso(i.tipo, i.linhaId, i.atrasoMin, i.descricao))}</div>`).join("");
+      const linhas = rede.linhas.filter(l => l.sentidos[0].paragens.some(x => x.posteId === p.id)).map(l => l.id);
+      const avisos = (avisosPorPoste[p.id] || [])
+        .map(a => `<div class="aviso-ecra ${a.efeito}">⚠ ${esc(a.mensagem)}</div>`).join("");
       return `<div class="cartao paragem ${realce.has(p.id) ? "realce" : ""}">
         <div class="cab"><h3>${esc(p.nome)}</h3>
           <span class="estado ${n > 0 ? "on" : "off"}">${n > 0 ? (n > 1 ? `${n} ecrãs` : "ligado") : "desligado"}</span></div>
-        <div class="meta">${esc(p.id)} · linhas ${esc(linhas.join(", "))} · <a href="poste.html?id=${encodeURIComponent(p.id)}" target="_blank">abrir ecrã</a></div>
-        ${avisos || `<div class="normal">Sem avisos – serviço normal.</div>`}
+        <div class="meta">linhas ${esc(linhas.join(", "))} · <a href="poste.html?id=${encodeURIComponent(p.id)}" target="_blank">abrir ecrã</a></div>
+        ${avisos || `<div class="normal">Horário normal.</div>`}
       </div>`;
     }).join("");
   }
@@ -419,11 +688,15 @@
   /** Converte os registos de auditoria (GET /api/auditoria) em frases legíveis. */
   function descreverRegisto(a) {
     const det = a.detalhes || "";
-    const inc = det.split(" ")[0];
+    const partes = det.split(" ");
+    const inc = partes[0];
     switch (a.acao) {
       case "INCIDENTE_REGISTADO": {
-        const tipo = det.split(" ")[1];
-        return { c: "reg", s: "+", t: `<b>${esc(a.autor)}</b> registou ${esc(inc)} (${esc(nomeTipo(tipo))}) na linha ${esc(a.alvo)}` };
+        const local = det.match(/ em (\S+?)(?:→(\S+))?$/);
+        const onde = !local ? "" : local[2]
+          ? ` entre ${esc(nomePoste(local[1]))} e ${esc(nomePoste(local[2]))}`
+          : ` em ${esc(nomePoste(local[1]))}`;
+        return { c: "reg", s: "+", t: `<b>${esc(a.autor)}</b> registou ${esc(inc)} (${esc(nomeTipo(partes[1]))}) na linha ${esc(a.alvo)}${onde}` };
       }
       case "AVISOS_GERADOS": {
         const n = (det.split("→")[1] || "").split(",").filter(x => x.trim()).length;
@@ -433,7 +706,9 @@
       case "ACESSO_NEGADO":
         return { c: "neg", s: "✕", t: `<b>Acesso negado</b> a ${esc(a.autor)} (${esc(a.municipio)}) na linha ${esc(a.alvo)}` };
       case "INCIDENTE_ENCERRADO":
-        return { c: "enc", s: "✓", t: `<b>${esc(a.autor)}</b> encerrou ${esc(inc)} na linha ${esc(a.alvo)}` };
+        return a.autor === "sistema"
+          ? { c: "enc", s: "⏱", t: `${esc(inc)} na linha ${esc(a.alvo)} encerrado automaticamente ${esc(det.includes("viagem") ? "(fim da viagem)" : "(fim do período)")}` }
+          : { c: "enc", s: "✓", t: `<b>${esc(a.autor)}</b> encerrou ${esc(inc)} na linha ${esc(a.alvo)}` };
       case "DLQ_ERRO":
         return { c: "err", s: "!", t: `Erro no processamento, mensagem enviada para pmpu.erros: ${esc(det)}` };
       default:
@@ -462,14 +737,16 @@
   // ---------- Atualização periódica ----------
   async function atualizar() {
     const pedir = url => fetch(url).then(r => r.ok ? r.json() : null).catch(() => null);
-    const [a, l, lat, aud] = await Promise.all([
-      pedir("/api/incidentes/ativos"), pedir("/api/postes/ligados"),
+    const [a, l, av, lat, aud] = await Promise.all([
+      pedir("/api/incidentes/ativos"), pedir("/api/postes/ligados"), pedir("/api/postes/avisos"),
       pedir("/api/metricas/latencia"), pedir("/api/auditoria")
     ]);
     if (a) ativos = a;
     if (l) ligados = l;
+    if (av) avisosPorPoste = av;
     desenharAtivos();
-    atualizarFormulario();
+    desenharParagens();
+    desenharPrevisao();
     if (aud) desenharRegisto(aud);
     desenharRnf(lat);
   }
@@ -479,12 +756,26 @@
     rede = d;
     $("tecnico").innerHTML = d.tecnicos.map(t => `<option value="${esc(t.username)}">${esc(t.username)} – ${esc(t.municipio)}</option>`).join("");
     const guardado = localStorage.getItem("pmpu.tecnico");
-    if (guardado && d.tecnicos.some(t => t.username === guardado)) $("tecnico").value = guardado;
+    $("tecnico").value = guardado && d.tecnicos.some(t => t.username === guardado) ? guardado : "tecnico.braga";
 
     desenharTipos();
     $("tecnico").addEventListener("change", mudarSessao);
-    $("linhas").addEventListener("change", atualizarFormulario);
+    $("linhas").addEventListener("change", mudouLinha);
+    $("sentidos").addEventListener("change", mudouSentido);
     $("tipos").addEventListener("change", atualizarFormulario);
+    $("percurso").addEventListener("change", () => { desenharFim(); desenharViagens(); atualizarFormulario(); });
+    $("ambitos").addEventListener("change", atualizarFormulario);
+    $("viagem").addEventListener("change", atualizarFormulario);
+    $("autocarro").addEventListener("change", atualizarFormulario);
+    $("inicio").addEventListener("input", atualizarFormulario);
+    $("fim-periodo").addEventListener("input", atualizarFormulario);
+    $("campos-periodo").addEventListener("click", e => {
+      const d = e.target.dataset.duracao;
+      if (!d) return;
+      $("fim-periodo").value = paraTxt(paraMin($("inicio").value || paraTxt(agoraMin())) + Number(d));
+      atualizarFormulario();
+    });
+    $("fim").addEventListener("change", atualizarFormulario);
     $("atraso").addEventListener("input", atualizarFormulario);
     $("descricao").addEventListener("input", atualizarFormulario);
     $("registar").addEventListener("click", registar);
@@ -496,6 +787,7 @@
     mudarSessao();
     atualizar();
     setInterval(atualizar, 2000);
+    setInterval(() => { desenharViagens(); pedirPrevisao(); }, 30000); // as próximas passagens mudam com o tempo
   }).catch(() => {
     document.querySelector("main").innerHTML = `<section style="grid-column:1/-1">Não foi possível carregar a rede (GET /api/rede). A aplicação está a correr?</section>`;
   });

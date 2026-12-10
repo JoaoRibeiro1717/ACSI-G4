@@ -4,8 +4,10 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 import pt.uminho.pmpu.auditoria.AuditoriaService;
 import pt.uminho.pmpu.incidentes.Mensagens.PedidoIncidente;
-import pt.uminho.pmpu.rede.Rede;
 import pt.uminho.pmpu.rede.RedeService;
+import pt.uminho.pmpu.rede.Tecnico;
+
+import java.util.List;
 
 /**
  * Padrão GoF Protection Proxy (structural) – complementar ao Observer.
@@ -42,17 +44,18 @@ public class RbacProtectionProxy implements IncidenteService {
         return servicoReal.encerrar(incidenteId, tecnico);
     }
 
+    /** Um técnico só pode alterar linhas que tenham pelo menos uma paragem no seu concelho. */
     private void verificarJurisdicao(String username, String linhaId) {
-        Rede.Tecnico tecnico = rede.tecnico(username).orElse(null);
-        Rede.Linha linha = rede.linha(linhaId).orElse(null);
-        if (linha == null) {
+        if (rede.linha(linhaId).isEmpty()) {
             return; // linha inválida: o serviço real rejeita com 400
         }
-        boolean autorizado = tecnico != null && linha.municipios().contains(tecnico.municipio());
+        Tecnico tecnico = rede.tecnico(username).orElse(null);
+        List<String> municipios = rede.municipiosDaLinha(linhaId);
+        boolean autorizado = tecnico != null && municipios.contains(tecnico.getMunicipio());
         if (!autorizado) {
-            String municipio = tecnico == null ? "desconhecido" : tecnico.municipio();
+            String municipio = tecnico == null ? "desconhecido" : tecnico.getMunicipio();
             auditoria.registar("ACESSO_NEGADO", username, municipio, linhaId, "NEGADO",
-                    "A linha " + linhaId + " serve " + linha.municipios() + ", não " + municipio);
+                    "A linha " + linhaId + " serve " + municipios + ", não " + municipio);
             throw new AcessoNegadoException("O técnico " + username + " (" + municipio
                     + ") não tem permissão para alterar a linha " + linhaId + ".");
         }

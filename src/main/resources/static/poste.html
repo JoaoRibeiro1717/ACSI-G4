@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="pt-PT">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,14 +12,20 @@
   #nome { font-size: 2.2rem; font-weight: bold; letter-spacing: 1px; }
   #id { font-size: 0.9rem; opacity: .6; }
   #relogio { font-size: 2.2rem; }
-  table { width: 100%; border-collapse: collapse; font-size: 1.8rem; }
-  th { text-align: left; font-size: 1rem; opacity: .6; padding: 12px 28px; border-bottom: 1px solid var(--linha); }
-  td { padding: 16px 28px; border-bottom: 1px solid var(--linha); }
+  table { width: 100%; border-collapse: collapse; font-size: 1.7rem; }
+  th { text-align: left; font-size: 1rem; opacity: .6; padding: 12px 28px; border-bottom: 1px solid var(--linha); font-weight: normal; }
+  td { padding: 14px 28px; border-bottom: 1px solid var(--linha); }
   td.linha { font-weight: bold; width: 110px; }
-  td.tempo { text-align: right; width: 260px; }
-  .atraso { color: var(--alerta); font-size: 1.2rem; margin-left: 10px; }
+  td.hora, th.hora { text-align: right; width: 170px; }
+  td.estado-col, th.estado-col { text-align: right; width: 300px; }
+  tr.afetada td { background: #1a0d0c; }
+  s { opacity: .55; text-decoration-thickness: 3px; text-decoration-color: var(--alerta); }
+  .nova { color: var(--alerta); font-weight: bold; }
+  .sem { color: var(--alerta); font-weight: bold; text-transform: uppercase; }
+  .ok { color: var(--ok); font-size: 1.3rem; }
+  .vazio { padding: 40px 28px; opacity: .6; font-size: 1.4rem; }
   #avisos { margin-top: auto; }
-  .aviso { background: var(--alerta); color: #fff; font-size: 1.6rem; padding: 18px 28px; border-top: 2px solid #000; animation: piscar 1s ease-in-out 3; }
+  .aviso { background: var(--alerta); color: #fff; font-size: 1.5rem; padding: 18px 28px; border-top: 2px solid #000; animation: piscar 1s ease-in-out 3; }
   .aviso small { display: block; font-size: .9rem; opacity: .85; margin-top: 4px; }
   @keyframes piscar { 50% { opacity: .35; } }
   footer { display: flex; justify-content: space-between; padding: 8px 28px; font-size: .9rem; opacity: .8; border-top: 1px solid var(--linha); }
@@ -35,8 +41,8 @@
 </header>
 
 <table>
-  <thead><tr><th>Linha</th><th>Destino</th><th style="text-align:right">Próximo</th></tr></thead>
-  <tbody id="linhas"></tbody>
+  <thead><tr><th>Linha</th><th>Destino</th><th class="hora">Prevista</th><th class="estado-col">Estado</th></tr></thead>
+  <tbody id="passagens"></tbody>
 </table>
 
 <div id="avisos"></div>
@@ -48,35 +54,70 @@
 
 <script>
   const posteId = new URLSearchParams(location.search).get("id") || "POSTE-BRG-01";
-  let linhas = [];
-  const avisos = new Map();     // incidenteId -> aviso ativo
-  const vistos = new Set();     // avisoId já tratados (ignora repetidos)
+  const LINHAS_NO_ECRA = 8;      // quantas passagens mostrar
+  const POR_SERVICO = 3;         // no máximo 3 de cada linha/sentido
+  let servicos = [];             // [{linhaId, nome, sentido, destino, horas: ["HH:mm", ...]}]
+  const avisos = new Map();      // incidenteId -> aviso ativo
+  const vistos = new Set();      // avisoId já tratados (ignora repetidos)
 
-  // Próxima passagem a partir da frequência da linha e do desvio (offset) desta paragem
-  function minutosAteProximo(l) {
-    const agora = new Date();
-    const min = agora.getHours() * 60 + agora.getMinutes() + agora.getSeconds() / 60;
-    const resto = ((min - l.offsetMin) % l.frequenciaMin + l.frequenciaMin) % l.frequenciaMin;
-    return Math.ceil(resto === 0 ? 0 : l.frequenciaMin - resto);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const paraMin = hhmm => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
+
+  /**
+   * Esta passagem (linha, sentido, hora prevista) está afetada? Só se vier na lista "passagens" de um aviso ativo:
+   * o servidor já decidiu que viagens são afetadas (uma viagem ou as de um período). As outras ficam como estão.
+   */
+  function afetada(s, h) {
+    let r = null;
+    avisos.forEach(v => {
+      if (v.linhaId !== s.linhaId || v.sentido !== s.sentido) return;
+      const p = (v.passagens || []).find(x => x.horaPrevista === h);
+      if (!p || r?.semServico) return;
+      if (v.efeito === "SEM_SERVICO") { r = { semServico: true, atraso: 0 }; return; }
+      const atraso = p.novaHora ? ((paraMin(p.novaHora) - paraMin(h)) % 1440 + 1440) % 1440 : 0;
+      if (!r || atraso > r.atraso) r = { semServico: false, atraso, nova: p.novaHora, aviso: v.efeito === "AVISO" };
+    });
+    return r;
   }
 
-  function atrasoDaLinha(linhaId) {
-    let a = 0;
-    avisos.forEach(v => { if (v.linhaId === linhaId) a = Math.max(a, v.atrasoMin || 0); });
-    return a;
+  /**
+   * Próximas passagens de um serviço. Uma passagem afetada por um atraso que devia ter passado há menos
+   * minutos do que o atraso ainda não passou, por isso continua na lista.
+   */
+  function proximas(s, agoraMin) {
+    return s.horas.map(h => {
+      const a = afetada(s, h);
+      let delta = ((paraMin(h) - agoraMin) % 1440 + 1440) % 1440;
+      if (delta > 0 && 1440 - delta <= (a?.atraso || 0)) delta -= 1440;
+      return { h, a, delta };
+    }).sort((x, y) => x.delta - y.delta).slice(0, POR_SERVICO);
   }
 
   function desenhar() {
-    document.getElementById("relogio").textContent = new Date().toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
-    document.getElementById("linhas").innerHTML = linhas.map(l => {
-      const atraso = atrasoDaLinha(l.linhaId);
-      const m = minutosAteProximo(l) + atraso;
-      const tempo = m <= 0 ? "A chegar" : m + " min";
-      const extra = atraso > 0 ? `<span class="atraso">(+${atraso})</span>` : "";
-      return `<tr><td class="linha">${l.linhaId}</td><td>${l.destino}</td><td class="tempo">${tempo}${extra}</td></tr>`;
-    }).join("");
+    const agora = new Date();
+    const agoraMin = agora.getHours() * 60 + agora.getMinutes();
+    document.getElementById("relogio").textContent = agora.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
+
+    const linhas = servicos.flatMap(s => proximas(s, agoraMin).map(p => ({ s, ...p })))
+      .sort((x, y) => x.delta - y.delta).slice(0, LINHAS_NO_ECRA);
+
+    document.getElementById("passagens").innerHTML = linhas.length === 0
+      ? `<tr><td colspan="4" class="vazio">Sem passagens previstas.</td></tr>`
+      : linhas.map(({ s, a, h }) => {
+          let prevista = h, estado = `<span class="ok">A horas</span>`, classe = "";
+          if (a?.semServico) {
+            prevista = `<s>${h}</s>`; estado = `<span class="sem">Sem serviço</span>`; classe = "afetada";
+          } else if (a?.atraso > 0) {
+            prevista = `<s>${h}</s>`; estado = `<span class="nova">${a.nova}</span> <small>(+${a.atraso} min)</small>`; classe = "afetada";
+          } else if (a?.aviso) {
+            estado = `<span class="nova">Ver aviso</span>`; classe = "afetada";
+          }
+          return `<tr class="${classe}"><td class="linha">${esc(s.linhaId)}</td><td>${esc(s.destino)}</td>
+            <td class="hora">${prevista}</td><td class="estado-col">${estado}</td></tr>`;
+        }).join("");
+
     document.getElementById("avisos").innerHTML = [...avisos.values()].map(v =>
-      `<div class="aviso">⚠ ${v.mensagem}<small>${v.incidenteId} · ${v.tipo}</small></div>`).join("");
+      `<div class="aviso">⚠ ${esc(v.mensagem)}<small>${esc(v.incidenteId)}</small></div>`).join("");
   }
 
   function tratar(aviso) {
@@ -87,12 +128,12 @@
     if (aviso.acao === "ENCERRADO") avisos.delete(aviso.incidenteId);
     else avisos.set(aviso.incidenteId, aviso);
     document.getElementById("ultimo").textContent =
-      `Último aviso: ${aviso.incidenteId} (${aviso.acao}) às ${new Date().toLocaleTimeString("pt-PT")}`;
+      `Último aviso: ${aviso.incidenteId} (${aviso.acao === "ENCERRADO" ? "encerrado" : "novo"}) às ${new Date().toLocaleTimeString("pt-PT")}`;
     desenhar();
   }
 
   function ligar() {
-    const fonte = new EventSource(`/api/postes/${posteId}/stream`);
+    const fonte = new EventSource(`/api/postes/${encodeURIComponent(posteId)}/stream`);
     const estado = document.getElementById("estado");
     fonte.onopen = () => { estado.textContent = "Ligado à PMPU"; estado.className = "estado ligado"; };
     fonte.onerror = () => { estado.textContent = "Sem ligação – a tentar religar…"; estado.className = "estado desligado"; };
@@ -105,18 +146,18 @@
     fonte.addEventListener("aviso", e => tratar(JSON.parse(e.data)));
   }
 
-  fetch(`/api/rede/postes/${posteId}`)
+  fetch(`/api/rede/postes/${encodeURIComponent(posteId)}`)
     .then(r => { if (!r.ok) throw new Error("Poste desconhecido: " + posteId); return r.json(); })
     .then(d => {
       document.getElementById("nome").textContent = d.poste.nome;
       document.getElementById("id").textContent = d.poste.id + " · " + d.poste.municipio;
       document.title = d.poste.nome + " – PMPU";
-      linhas = d.linhas;
+      servicos = d.servicos;
       desenhar();
       ligar();
-      setInterval(desenhar, 15000);
+      setInterval(desenhar, 10000);
     })
-    .catch(e => { document.body.innerHTML = `<div id="erro">${e.message}</div>`; });
+    .catch(e => { document.body.innerHTML = `<div id="erro">${esc(e.message)}</div>`; });
 </script>
 </body>
 </html>

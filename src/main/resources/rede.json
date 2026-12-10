@@ -1,46 +1,98 @@
 {
-  "linhas": [
-    {
-      "id": "L1",
-      "nome": "Braga ↔ Guimarães",
-      "municipios": ["Braga", "Guimarães"],
-      "frequenciaMin": 15,
-      "paragens": [
-        { "posteId": "POSTE-BRG-01", "destino": "Guimarães", "offsetMin": 2 },
-        { "posteId": "POSTE-GMR-01", "destino": "Braga", "offsetMin": 9 }
-      ]
-    },
-    {
-      "id": "L2",
-      "nome": "Braga ↔ Barcelos",
-      "municipios": ["Braga", "Barcelos"],
-      "frequenciaMin": 20,
-      "paragens": [
-        { "posteId": "POSTE-BRG-01", "destino": "Barcelos", "offsetMin": 6 },
-        { "posteId": "POSTE-BCL-01", "destino": "Braga", "offsetMin": 14 }
-      ]
-    },
-    {
-      "id": "L3",
-      "nome": "Guimarães ↔ Famalicão",
-      "municipios": ["Guimarães", "V. N. Famalicão"],
-      "frequenciaMin": 30,
-      "paragens": [
-        { "posteId": "POSTE-GMR-01", "destino": "Famalicão", "offsetMin": 4 },
-        { "posteId": "POSTE-VNF-01", "destino": "Guimarães", "offsetMin": 21 }
-      ]
-    }
-  ],
+  "_comentario": "Rede de demonstração. Só é usada para encher as tabelas vazias no primeiro arranque (CarregadorRede). O sentido VOLTA é o percurso ao contrário. Partidas de 30 em 30 min, todo o dia, para a demo funcionar a qualquer hora. Operadores e matrículas são fictícios.",
   "postes": [
-    { "id": "POSTE-BRG-01", "nome": "Braga – Central", "municipio": "Braga" },
-    { "id": "POSTE-GMR-01", "nome": "Guimarães – Toural", "municipio": "Guimarães" },
+    { "id": "POSTE-VCT-01", "nome": "Viana – Estação", "municipio": "Viana do Castelo" },
+    { "id": "POSTE-VCT-02", "nome": "Viana – Darque", "municipio": "Viana do Castelo" },
     { "id": "POSTE-BCL-01", "nome": "Barcelos – Centro", "municipio": "Barcelos" },
-    { "id": "POSTE-VNF-01", "nome": "Famalicão – Estação", "municipio": "V. N. Famalicão" }
+    { "id": "POSTE-BCL-02", "nome": "Barcelos – Barcelinhos", "municipio": "Barcelos" },
+    { "id": "POSTE-BRG-01", "nome": "Braga – Central", "municipio": "Braga" },
+    { "id": "POSTE-BRG-02", "nome": "Braga – Gualtar", "municipio": "Braga" },
+    { "id": "POSTE-BRG-03", "nome": "Braga – Real", "municipio": "Braga" },
+    { "id": "POSTE-BRG-04", "nome": "Braga – Ferreiros", "municipio": "Braga" },
+    { "id": "POSTE-GMR-01", "nome": "Guimarães – Toural", "municipio": "Guimarães" },
+    { "id": "POSTE-GMR-02", "nome": "Guimarães – Azurém", "municipio": "Guimarães" },
+    { "id": "POSTE-GMR-03", "nome": "Guimarães – Caldas das Taipas", "municipio": "Guimarães" },
+    { "id": "POSTE-VNF-01", "nome": "Famalicão – Estação", "municipio": "V. N. Famalicão" },
+    { "id": "POSTE-VNF-02", "nome": "Famalicão – Riba de Ave", "municipio": "V. N. Famalicão" }
   ],
   "tecnicos": [
+    { "username": "tecnico.viana", "municipio": "Viana do Castelo" },
     { "username": "tecnico.braga", "municipio": "Braga" },
-    { "username": "tecnico.guimaraes", "municipio": "Guimarães" },
     { "username": "tecnico.barcelos", "municipio": "Barcelos" },
+    { "username": "tecnico.guimaraes", "municipio": "Guimarães" },
     { "username": "tecnico.famalicao", "municipio": "V. N. Famalicão" }
+  ],
+  "linhas": [
+    {
+      "id": "L1", "nome": "Braga ↔ Guimarães",
+      "percurso": [
+        { "posteId": "POSTE-BRG-01", "min": 0 },
+        { "posteId": "POSTE-BRG-02", "min": 10 },
+        { "posteId": "POSTE-GMR-03", "min": 22 },
+        { "posteId": "POSTE-GMR-02", "min": 34 },
+        { "posteId": "POSTE-GMR-01", "min": 40 }
+      ],
+      "partidas": { "ida": "00:00", "volta": "00:15", "intervaloMin": 30 }
+    },
+    {
+      "id": "L2", "nome": "Braga ↔ Barcelos",
+      "percurso": [
+        { "posteId": "POSTE-BRG-01", "min": 0 },
+        { "posteId": "POSTE-BRG-03", "min": 8 },
+        { "posteId": "POSTE-BCL-01", "min": 35 }
+      ],
+      "partidas": { "ida": "00:05", "volta": "00:20", "intervaloMin": 30 }
+    },
+    {
+      "id": "L3", "nome": "Viana do Castelo ↔ Barcelos",
+      "percurso": [
+        { "posteId": "POSTE-VCT-01", "min": 0 },
+        { "posteId": "POSTE-VCT-02", "min": 8 },
+        { "posteId": "POSTE-BCL-02", "min": 38 },
+        { "posteId": "POSTE-BCL-01", "min": 43 }
+      ],
+      "partidas": { "ida": "00:10", "volta": "00:25", "intervaloMin": 30 }
+    },
+    {
+      "id": "L4", "nome": "Barcelos ↔ Famalicão",
+      "percurso": [
+        { "posteId": "POSTE-BCL-01", "min": 0 },
+        { "posteId": "POSTE-BCL-02", "min": 5 },
+        { "posteId": "POSTE-VNF-01", "min": 35 }
+      ],
+      "partidas": { "ida": "00:00", "volta": "00:15", "intervaloMin": 30 }
+    },
+    {
+      "id": "L5", "nome": "Guimarães ↔ Famalicão",
+      "percurso": [
+        { "posteId": "POSTE-GMR-01", "min": 0 },
+        { "posteId": "POSTE-VNF-02", "min": 22 },
+        { "posteId": "POSTE-VNF-01", "min": 40 }
+      ],
+      "partidas": { "ida": "00:05", "volta": "00:20", "intervaloMin": 30 }
+    },
+    {
+      "id": "L6", "nome": "Braga ↔ Famalicão",
+      "percurso": [
+        { "posteId": "POSTE-BRG-01", "min": 0 },
+        { "posteId": "POSTE-BRG-04", "min": 8 },
+        { "posteId": "POSTE-VNF-01", "min": 35 }
+      ],
+      "partidas": { "ida": "00:10", "volta": "00:25", "intervaloMin": 30 }
+    }
+  ],
+  "autocarros": [
+    { "matricula": "AA-11-BG", "linhaId": "L1", "operador": "Operador Cávado" },
+    { "matricula": "AA-12-BG", "linhaId": "L1", "operador": "Operador Cávado" },
+    { "matricula": "AB-21-BG", "linhaId": "L2", "operador": "Operador Cávado" },
+    { "matricula": "AB-22-BG", "linhaId": "L2", "operador": "Operador Cávado" },
+    { "matricula": "AC-31-VC", "linhaId": "L3", "operador": "Operador Lima" },
+    { "matricula": "AC-32-VC", "linhaId": "L3", "operador": "Operador Lima" },
+    { "matricula": "AD-41-BC", "linhaId": "L4", "operador": "Operador Ave" },
+    { "matricula": "AD-42-BC", "linhaId": "L4", "operador": "Operador Ave" },
+    { "matricula": "AE-51-GM", "linhaId": "L5", "operador": "Operador Ave" },
+    { "matricula": "AE-52-GM", "linhaId": "L5", "operador": "Operador Ave" },
+    { "matricula": "AF-61-FM", "linhaId": "L6", "operador": "Operador Cávado" },
+    { "matricula": "AF-62-FM", "linhaId": "L6", "operador": "Operador Cávado" }
   ]
 }

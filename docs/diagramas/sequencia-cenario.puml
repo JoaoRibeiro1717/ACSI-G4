@@ -13,10 +13,10 @@ queue "pmpu.incidentes" as K1
 participant "R2 gerar-avisos\n(Camel)" as R2
 queue "pmpu.postes.avisos" as K2
 participant "R3 + CentralAvisos\n(Subject)" as CA
-participant "EcraPoste BRG-01\n(Observer)" as E1
-participant "EcraPoste GMR-01\n(Observer)" as E2
+participant "EcraPoste GMR-03\n(Observer)" as E1
+participant "EcraPoste GMR-02\n(Observer)" as E2
 
-T -> P : preenche imprevisto (L1, corte de via, +15 min)
+T -> P : preenche imprevisto (L1, IDA, atraso em Caldas das Taipas, +15 min)
 P -> C : POST /api/incidentes
 C -> X : registar(pedido)
 alt técnico fora da jurisdição da linha
@@ -31,9 +31,9 @@ else autorizado
   C --> P : 201 Created
   K1 ->> R2 : EventoIncidente
   R2 -> R2 : validar + ignorar repetido (eventId)
-  R2 -> R2 : gerar 1 aviso por poste da L1 (Splitter)
-  R2 ->> K2 : AvisoPoste (chave = POSTE-BRG-01)
-  R2 ->> K2 : AvisoPoste (chave = POSTE-GMR-01)
+  R2 -> R2 : calcular efeito em cada paragem do percurso\n(antes do local: sem alteração) e gerar\n1 aviso por paragem afetada (Splitter)
+  R2 ->> K2 : AvisoPoste (chave = POSTE-GMR-03)
+  R2 ->> K2 : AvisoPoste (chave = POSTE-GMR-02)
   K2 ->> CA : AvisoPoste [R3]
   CA -> E1 : atualizar(aviso)
   E1 ->> E1 : SSE "aviso" → ecrã mostra o aviso (< 10 s)

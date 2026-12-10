@@ -61,7 +61,7 @@ public class IncidentesRoutes extends RouteBuilder {
         from("kafka:" + topicoIncidentes + "?groupId=pmpu-gerador-avisos&autoOffsetReset=earliest")
                 .routeId("R2-gerar-avisos")
                 .unmarshal().json(JsonLibrary.Jackson, EventoIncidente.class)
-                .bean(gerador, "validar")
+                .bean(gerador, "validarEvento")
                 .process(ex -> ex.setProperty("eventId", ex.getMessage().getBody(EventoIncidente.class).eventId()))
                 .idempotentConsumer(exchangeProperty("eventId"),
                         MemoryIdempotentRepository.memoryIdempotentRepository(1000))

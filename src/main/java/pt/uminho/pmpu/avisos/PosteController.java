@@ -9,11 +9,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import pt.uminho.pmpu.incidentes.IncidenteRepository;
-import pt.uminho.pmpu.rede.Rede;
 import pt.uminho.pmpu.rede.RedeService;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Ligação dos ecrãs dos postes ({O3.2.2.i}). No sistema real os postes falariam MQTT por 4G/5G;
@@ -52,10 +53,10 @@ public class PosteController {
 
         central.registar(ecra);
 
-        // Estado atual: imprevistos ativos nas linhas deste poste (recupera o que perdeu enquanto esteve offline)
-        List<String> linhas = rede.linhasDoPoste(posteId).stream().map(Rede.LinhaNoPoste::linhaId).toList();
-        List<AvisoPoste> ativos = incidentes.findByAtivoTrueAndLinhaIdIn(linhas).stream()
-                .map(i -> gerador.avisoAtivo(posteId, i)).toList();
+        // Estado atual: imprevistos ativos nas linhas deste poste, recalculados agora
+        // (recupera o que perdeu enquanto esteve offline)
+        List<AvisoPoste> ativos = incidentes.findByAtivoTrueAndLinhaIdIn(rede.linhasDoPoste(posteId)).stream()
+                .flatMap(i -> gerador.avisoAtivo(posteId, i).stream()).toList();
         ecra.enviarEstado(ativos);
 
         return ResponseEntity.ok(emitter);
@@ -64,6 +65,16 @@ public class PosteController {
     @GetMapping("/postes/ligados")
     public Map<String, Integer> ligados() {
         return central.ecrasLigados();
+    }
+
+    /** Avisos que cada poste está a mostrar agora (para os cartões das paragens no painel do técnico). */
+    @GetMapping("/postes/avisos")
+    public Map<String, List<AvisoPoste>> avisosPorPoste() {
+        Map<String, List<AvisoPoste>> r = new TreeMap<>();
+        incidentes.findByAtivoTrueOrderByCriadoEmAsc().stream()
+                .flatMap(i -> gerador.avisosAtivos(i).stream())
+                .forEach(a -> r.computeIfAbsent(a.posteId(), k -> new ArrayList<>()).add(a));
+        return r;
     }
 
     @GetMapping("/metricas/latencia")

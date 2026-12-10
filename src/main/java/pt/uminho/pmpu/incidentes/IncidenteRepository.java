@@ -9,4 +9,7 @@ public interface IncidenteRepository extends JpaRepository<Incidente, String> {
     List<Incidente> findByAtivoTrueOrderByCriadoEmAsc();
 
     List<Incidente> findByAtivoTrueAndLinhaIdIn(List<String> linhas);
+
+    /** Imprevistos ativos cujo fim (viagem ou período) já passou – para o encerramento automático. */
+    List<Incidente> findByAtivoTrueAndFimLessThanEqual(long agora);
 }

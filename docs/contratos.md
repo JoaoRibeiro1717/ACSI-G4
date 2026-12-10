@@ -7,9 +7,27 @@
 
 **Atualização em tempo real dos ecrãs dos postes das paragens quando há um imprevisto.**
 
-O técnico municipal regista um imprevisto numa linha (atraso, corte de via, desvio, paragem suprimida).
-Em **menos de 10 s (RNF02)** os ecrãs das paragens por onde essa linha passa mostram o aviso;
-as restantes paragens não mudam. Quando o imprevisto é encerrado, os ecrãs voltam ao normal.
+O técnico municipal regista um imprevisto **localizado**: escolhe a linha, o sentido e a paragem (ou o troço)
+onde ocorre, e o tipo (atraso, corte de via, desvio, paragem suprimida). Em **menos de 10 s (RNF02)** os ecrãs
+das paragens afetadas mostram o aviso e as próximas passagens com a **hora prevista riscada e a nova hora**:
+
+| Tipo | Paragens antes do local | Local | Paragens depois do local |
+|---|---|---|---|
+| Atraso | sem alteração | +atraso | +atraso |
+| Desvio | sem alteração | aviso (+atraso, se indicado) | aviso (+atraso, se indicado) |
+| Corte de via (troço de A a B) | sem alteração | A…B: **sem serviço** | +atraso, se indicado |
+| Paragem suprimida | sem alteração | **sem serviço** | sem alteração |
+
+Que **passagens** mudam nessas paragens depende do **âmbito** escolhido pelo técnico:
+
+| Âmbito | O técnico escolhe | Passagens afetadas | Encerra-se sozinho | Por defeito em |
+|---|---|---|---|---|
+| **Viagem** | hora de partida + autocarro | só as dessa viagem | quando o autocarro chega ao fim da linha (+atraso) | Atraso |
+| **Período** | início e fim (ou duração, a começar agora) | as das viagens que passam no **local** dentro do intervalo | no fim do período | Corte de via, desvio, paragem suprimida |
+
+As restantes passagens mantêm a hora prevista. O outro sentido da linha e as outras linhas não mudam.
+Quando o imprevisto é encerrado (pelo técnico ou automaticamente), as mesmas paragens recebem "serviço normalizado"
+e voltam ao horário normal. A regra está num só sítio: `GeradorAvisos`; o encerramento automático no `EncerramentoAutomatico`.
 
 Casos de uso: **UC3.2** (Registar imprevisto e atualizar postes) com apoio de **UC6.1** (permissões por município).
 RNF demonstrados: **RNF02** (< 10 s), **RNF09** (jurisdição municipal), **RNF10** (auditoria), **RNF11** (falha de um poste não afeta os outros).
@@ -20,9 +38,9 @@ RNF demonstrados: **RNF02** (< 10 s), **RNF09** (jurisdição municipal), **RNF1
 |---|---|---|---|
 | Posto de Trabalho Autárquico – Painel Técnico | {O3.2.1.i} | `painel.html`, `IncidenteController` | Classes + Sequência |
 | P7 Admin / RBAC | {O6.1.1.c} | `RbacProtectionProxy`, `RedeService` | Classes + Sequência |
-| P4 Imprevistos e Postes | {O3.2.1.c}, {O3.2.1.d} | `IncidenteServiceImpl`, `Incidente`, `IncidenteRepository`, `GeradorAvisos`, `IncidentesRoutes` | Classes + Atividade |
+| P4 Imprevistos e Postes | {O3.2.1.c}, {O3.2.1.d} | `IncidenteServiceImpl`, `Incidente`, `IncidenteRepository`, `GeradorAvisos`, `Ocorrencia`, `IncidentesRoutes` | Classes + Atividade (regra do impacto) |
 | Broker Kafka (Data & Event Tier) | pipes (DC02) | tópicos `pmpu.*` | (tabela de tópicos, secção 4) |
-| Base de dados (PostgreSQL) | {O3.2.1.d}, {O6.2.d} | tabelas `incidentes`, `auditoria` | (modelo de dados) |
+| Base de dados (PostgreSQL) | {O3.2.1.d}, {O6.2.d} | rede (`linhas`, `postes`, `linha_paragem`, `partidas`, `tecnicos`, `autocarros`) + `incidentes`, `auditoria`; `RedeService`, `CarregadorRede` | (modelo de dados, secção 7) |
 | Poste Informativo (IoT) | {O3.2.2.i} | `CentralAvisos`, `EcraPoste`, `PosteController`, `poste.html` | Classes (Observer) + Sequência |
 | P7 Auditoria | {O6.2.c}, {O6.2.d} | `AuditoriaService`, `AuditoriaRoutes`, `RegistoAuditoria` | Classes + Sequência |
 
@@ -35,11 +53,13 @@ PostgreSQL simples (o PostGIS fica para produção, para consultas geográficas)
 ## 3. Fluxo (Pipes and Filters)
 
 ```
+Painel do técnico ──POST /api/incidentes/previsao──▶ GeradorAvisos.prever()  (só leitura: o que cada paragem vai mostrar)
 Painel do técnico ──POST /api/incidentes──▶ IncidenteController
      ▶ RbacProtectionProxy (síncrono: pode mexer nesta linha?)  ── não ──▶ 403 + auditoria ACESSO_NEGADO
-     ▶ IncidenteServiceImpl: grava em "incidentes" e responde 201 ao técnico
+     ▶ IncidenteServiceImpl: valida o local (linha/sentido/paragem), grava em "incidentes" e responde 201 ao técnico
      ▶ R1 (Camel) ──▶ [pmpu.incidentes, chave=linhaId]
-     ▶ R2 (Camel): valida → ignora repetidos → gera 1 aviso por poste afetado (Splitter) ──▶ [pmpu.postes.avisos, chave=posteId]
+     ▶ R2 (Camel): valida → ignora repetidos → calcula o efeito em cada paragem do percurso e gera
+                   1 aviso por poste afetado (Splitter) ──▶ [pmpu.postes.avisos, chave=posteId]
      ▶ R3 (Camel) ▶ CentralAvisos.notificar()  (Observer)
      ▶ EcraPoste (um por browser ligado) ──SSE──▶ poste.html
 Erros (2 tentativas falhadas) ──▶ [pmpu.erros] (Dead Letter Channel)
@@ -62,29 +82,66 @@ Auditoria (todas as operações) ──▶ [pmpu.auditoria] ──▶ tabela "au
 {
   "tecnico": "tecnico.braga",
   "linhaId": "L1",
+  "sentido": "IDA",
+  "posteId": "POSTE-BRG-02",
+  "posteFimId": "POSTE-GMR-03",
   "tipo": "CORTE_VIA",
-  "atrasoMin": 15,
-  "descricao": "Obras na Av. da Liberdade"
+  "atrasoMin": 10,
+  "descricao": "Obras na EN101",
+  "ambito": "PERIODO",
+  "inicio": 1765965600000,
+  "fim": 1765969200000
 }
 ```
-`tipo` ∈ `ATRASO`, `CORTE_VIA`, `DESVIO`, `PARAGEM_SUPRIMIDA`.
+Atraso numa só viagem (o mesmo pedido, com os campos da viagem em vez dos do período):
+```json
+{ "tecnico": "tecnico.braga", "linhaId": "L1", "sentido": "IDA", "posteId": "POSTE-GMR-03",
+  "tipo": "ATRASO", "atrasoMin": 15, "ambito": "VIAGEM", "partida": "10:00", "autocarro": "AA-11-BG" }
+```
+- `ambito` ∈ `VIAGEM`, `PERIODO`. Se vier vazio: `VIAGEM` no `ATRASO`, `PERIODO` nos outros tipos.
+- **Viagem:** `partida` ("HH:mm", tem de existir em `partidas` para essa linha/sentido) e `autocarro` (matrícula afeta à linha)
+  são obrigatórios. O dia é o primeiro em que essa viagem ainda não chegou ao fim da linha (contando com o atraso).
+- **Período:** `inicio` (ms; vazio = agora) e `fim` (ms) **ou** `duracaoMin`. Máximo 12 h; o fim tem de ser no futuro.
+- `tipo` ∈ `ATRASO`, `CORTE_VIA`, `DESVIO`, `PARAGEM_SUPRIMIDA`; `sentido` ∈ `IDA`, `VOLTA`.
+- `posteId` = paragem onde ocorre (no corte de via, início do troço). `posteFimId` = fim do troço, **só no corte de via**
+  (nos outros tipos é ignorado; `null` = só a paragem `posteId`). Ambas têm de pertencer ao percurso desse sentido, por esta ordem.
+- `atrasoMin`: obrigatório (≥ 1) no `ATRASO`; opcional no `DESVIO` e no `CORTE_VIA`; ignorado na `PARAGEM_SUPRIMIDA`. Máximo 240.
 
 Resposta **201** (imprevisto gravado):
 ```json
-{ "id": "INC-3F9A12BC", "linhaId": "L1", "tipo": "CORTE_VIA", "atrasoMin": 15,
-  "descricao": "Obras na Av. da Liberdade", "tecnico": "tecnico.braga", "municipio": "Braga",
-  "ativo": true, "criadoEm": 1765372800000, "encerradoEm": null }
+{ "id": "INC-3F9A12BC", "linhaId": "L1", "sentido": "IDA", "posteId": "POSTE-BRG-02", "posteFimId": "POSTE-GMR-03",
+  "tipo": "CORTE_VIA", "atrasoMin": 10, "descricao": "Obras na EN101",
+  "ambito": "PERIODO", "partida": null, "autocarro": null, "inicio": 1765965600000, "fim": 1765969200000,
+  "tecnico": "tecnico.braga", "municipio": "Braga", "ativo": true, "criadoEm": 1765965480000, "encerradoEm": null }
 ```
-Resposta **403** (fora da jurisdição):
+Resposta **403** (fora da jurisdição – a linha não tem nenhuma paragem no concelho do técnico):
 ```json
-{ "erro": "ACESSO_NEGADO", "mensagem": "O técnico tecnico.barcelos (Barcelos) não tem permissão para alterar a linha L3." }
+{ "erro": "ACESSO_NEGADO", "mensagem": "O técnico tecnico.barcelos (Barcelos) não tem permissão para alterar a linha L1." }
 ```
 Resposta **400** (pedido inválido):
 ```json
-{ "erro": "PEDIDO_INVALIDO", "mensagem": "Linha desconhecida: L99" }
+{ "erro": "PEDIDO_INVALIDO", "mensagem": "A paragem POSTE-VCT-01 não faz parte da linha L1 no sentido IDA." }
 ```
 
 Encerrar: `POST /api/incidentes/{id}/encerrar` com `{ "tecnico": "tecnico.braga" }`.
+
+**Pré-visualização:** `POST /api/incidentes/previsao` recebe o mesmo JSON e devolve, sem gravar nada, o que **cada**
+paragem do percurso vai mostrar (incluindo as que ficam sem alteração) e como o âmbito foi interpretado
+(que viagem, de que dia; que período). Usa o mesmo cálculo da rota R2.
+```json
+{ "linhaId": "L1", "sentido": "IDA", "destino": "Guimarães – Toural", "atrasoMin": 10,
+  "ambito": "PERIODO", "partida": null, "autocarro": null, "inicio": 1765965600000, "fim": 1765969200000,
+  "paragens": [
+    { "posteId": "POSTE-BRG-01", "nome": "Braga – Central", "ordem": 1, "efeito": "SEM_ALTERACAO",
+      "mensagem": null, "passagens": [] },
+    { "posteId": "POSTE-BRG-02", "nome": "Braga – Gualtar", "ordem": 2, "efeito": "SEM_SERVICO",
+      "mensagem": "Linha L1 → Guimarães – Toural: sem serviço nesta paragem (corte de via entre Braga – Gualtar e Guimarães – Caldas das Taipas). Até às 11:00. Obras na EN101",
+      "passagens": [ { "horaPrevista": "10:10", "novaHora": null }, { "horaPrevista": "10:40", "novaHora": null } ] },
+    { "posteId": "POSTE-GMR-02", "nome": "Guimarães – Azurém", "ordem": 4, "efeito": "ATRASADO",
+      "mensagem": "Linha L1 → Guimarães – Toural: atraso de 10 min devido ao corte de via entre … Até às 11:00. Obras na EN101",
+      "passagens": [ { "horaPrevista": "10:34", "novaHora": "10:44" }, { "horaPrevista": "11:04", "novaHora": "11:14" } ] }
+  ] }
+```
 
 ### 5.2 Evento – tópico `pmpu.incidentes`
 ```json
@@ -93,33 +150,64 @@ Encerrar: `POST /api/incidentes/{id}/encerrar` com `{ "tecnico": "tecnico.braga"
   "acao": "CRIADO",
   "incidenteId": "INC-3F9A12BC",
   "linhaId": "L1",
+  "sentido": "IDA",
+  "posteId": "POSTE-BRG-02",
+  "posteFimId": "POSTE-GMR-03",
   "tipo": "CORTE_VIA",
-  "atrasoMin": 15,
-  "descricao": "Obras na Av. da Liberdade",
+  "atrasoMin": 10,
+  "descricao": "Obras na EN101",
+  "ambito": "PERIODO",
+  "partida": null,
+  "autocarro": null,
+  "inicio": 1765965600000,
+  "fim": 1765969200000,
   "tecnico": "tecnico.braga",
   "municipio": "Braga",
-  "criadoEm": 1765372800000
+  "criadoEm": 1765965480000
 }
 ```
-`acao` ∈ `CRIADO`, `ENCERRADO`.
+`acao` ∈ `CRIADO`, `ENCERRADO`. O evento leva o local e o âmbito **já resolvidos** (`inicio`/`fim` em ms, também
+na viagem: partida e chegada ao fim da linha + atraso), para a R2 calcular o impacto sem ir à tabela `incidentes`.
 
 ### 5.3 Saída – tópico `pmpu.postes.avisos` e evento SSE `aviso` no ecrã
+Um aviso por **paragem afetada** (as paragens sem alteração não recebem nada). Exemplo: atraso de 15 min na viagem
+das 10:00, a partir de Caldas das Taipas – aviso para Azurém:
 ```json
 {
-  "avisoId": "6b1f0a52-8c3e-4c7e-9a51-2f0d7a1b9c11:POSTE-BRG-01",
+  "avisoId": "6b1f0a52-8c3e-4c7e-9a51-2f0d7a1b9c11:POSTE-GMR-02",
   "eventId": "6b1f0a52-8c3e-4c7e-9a51-2f0d7a1b9c11",
-  "posteId": "POSTE-BRG-01",
-  "incidenteId": "INC-3F9A12BC",
+  "posteId": "POSTE-GMR-02",
+  "incidenteId": "INC-7C21D0AA",
   "linhaId": "L1",
+  "sentido": "IDA",
+  "destino": "Guimarães – Toural",
   "acao": "CRIADO",
-  "tipo": "CORTE_VIA",
-  "mensagem": "Linha L1: corte de via no percurso (atraso de 15 min). Obras na Av. da Liberdade",
+  "tipo": "ATRASO",
+  "efeito": "ATRASADO",
+  "mensagem": "Linha L1 → Guimarães – Toural: o autocarro das 10:34 tem um atraso de 15 min devido a ocorrência em Guimarães – Caldas das Taipas.",
   "atrasoMin": 15,
-  "criadoEm": 1765372800000,
-  "geradoEm": 1765372800042
+  "ambito": "VIAGEM",
+  "partida": "10:00",
+  "autocarro": "AA-11-BG",
+  "inicio": 1765965600000,
+  "fim": 1765968900000,
+  "passagens": [ { "horaPrevista": "10:34", "novaHora": "10:49" } ],
+  "criadoEm": 1765965720000,
+  "geradoEm": 1765965720042
 }
 ```
-Ao ligar (ou religar), o ecrã recebe primeiro um evento SSE `estado` com a **lista** de avisos dos imprevistos ativos nas suas linhas.
+- `efeito` ∈ `ATRASADO` (nova hora = prevista + `atrasoMin`), `SEM_SERVICO` (`novaHora` = `null`), `AVISO` (só mensagem,
+  horas iguais), `NORMALIZADO` (quando `acao` = `ENCERRADO`; `passagens` vazia).
+- `passagens`: **só as passagens afetadas** nesta paragem que ainda não aconteceram – na viagem, uma; no período, as das
+  viagens que passam no local dentro do intervalo. O ecrã risca exatamente estas (compara linha, sentido e `horaPrevista`)
+  e deixa as outras como estão. Uma passagem atrasada que já devia ter passado mas ainda não passou (prevista 10:34,
+  agora 10:40, nova hora 10:49) continua no ecrã.
+- Na viagem a mensagem fala do "autocarro das HH:MM" (a hora prevista nesta paragem); no período termina com
+  "Até às HH:MM." ou "Das HH:MM às HH:MM.".
+- Ao criar, uma paragem cuja passagem afetada já aconteceu não recebe aviso.
+
+Ao ligar (ou religar), o ecrã recebe primeiro um evento SSE `estado` com a **lista** de avisos dos imprevistos ativos
+que o afetam, **recalculados nesse momento**.
 
 ### 5.4 Erro – tópico `pmpu.erros` (Dead Letter Channel)
 ```json
@@ -138,13 +226,15 @@ Ao ligar (ou religar), o ecrã recebe primeiro um evento SSE `estado` com a **li
   "acao": "ACESSO_NEGADO",
   "autor": "tecnico.barcelos",
   "municipio": "Barcelos",
-  "alvo": "L3",
+  "alvo": "L1",
   "resultado": "NEGADO",
-  "detalhes": "A linha L3 serve [Guimarães, V. N. Famalicão], não Barcelos",
+  "detalhes": "A linha L1 serve [Braga, Guimarães], não Barcelos",
   "timestamp": 1765372801500
 }
 ```
 Ações registadas: `INCIDENTE_REGISTADO`, `INCIDENTE_ENCERRADO`, `ACESSO_NEGADO`, `AVISOS_GERADOS`, `DLQ_ERRO`.
+O encerramento automático fica como `INCIDENTE_ENCERRADO` com `"autor": "sistema"` e `"detalhes": "INC-… automático (fim do período)"`
+(ou `(fim da viagem)`).
 
 ## 6. Mensagens repetidas, atrasadas e fora de ordem
 
@@ -158,12 +248,39 @@ Ações registadas: `INCIDENTE_REGISTADO`, `INCIDENTE_ENCERRADO`, `ACESSO_NEGADO
 
 ## 7. Persistência (o que se guarda)
 
-| Tabela | Objeto 4SRS | Conteúdo |
-|---|---|---|
-| `incidentes` | {O3.2.1.d} | Imprevistos (ativos e encerrados) – é daqui que vem o estado enviado aos ecrãs que religam |
-| `auditoria` | {O6.2.d} | Registo só de acrescentar (nunca se altera) de todas as operações |
+PostgreSQL (`pmpu`), tabelas criadas pelo Hibernate (`ddl-auto: update`) a partir das entidades JPA.
 
-A rede (linhas, paragens, técnicos) está em `src/main/resources/rede.json`; no sistema real viria do catálogo GTFS do MAP ({O2.1.1.d}).
+| Tabela | Objeto 4SRS | Colunas principais | Conteúdo |
+|---|---|---|---|
+| `linhas` | {O2.1.1.d}* | `id`, `nome` | 6 linhas |
+| `postes` | {O3.2.2.i} | `id`, `nome`, `municipio` | 13 paragens, cada uma com o seu poste; o concelho decide o RBAC |
+| `linha_paragem` | {O2.1.1.d}* | `linha_id`, `sentido`, `ordem`, `poste_id`, `minutos_desde_partida` | Percurso de cada linha nos dois sentidos (único por linha+sentido+ordem) |
+| `partidas` | {O2.1.1.d}* | `linha_id`, `sentido`, `hora_partida` | Horas de partida da 1.ª paragem, de 30 em 30 min |
+| `tecnicos` | {O6.1.1.c} | `username`, `municipio` | Um técnico por concelho |
+| `autocarros` | – | `matricula`, `linha_id`, `operador` | Frota por linha (fica pronta para o simulador P3; ainda não entra no cenário) |
+| `incidentes` | {O3.2.1.d} | `id`, `linha_id`, `sentido`, `poste_id`, `poste_fim_id`, `tipo`, `atraso_min`, `descricao`, **`ambito`**, **`partida`**, **`autocarro`**, **`inicio`**, **`fim`**, `tecnico`, `municipio`, `ativo`, `criado_em`, `encerrado_em` | Imprevistos (ativos e encerrados) – é daqui que vem o estado enviado aos ecrãs que religam. `inicio`/`fim` em ms; quando `fim` passa, o `EncerramentoAutomatico` (de 15 em 15 s) encerra-o |
+| `auditoria` | {O6.2.d} | `acao`, `autor`, `municipio`, `alvo`, `resultado`, `detalhes`, `timestamp` | Registo só de acrescentar (nunca se altera) de todas as operações |
+
+\* No sistema real, a rede viria do catálogo GTFS validado no MAP ({O2.1.1.d}).
+
+**Hora de passagem** numa paragem = `partidas.hora_partida` + `linha_paragem.minutos_desde_partida`.
+
+**Carregamento inicial:** o `CarregadorRede` lê `src/main/resources/rede.json` ao arrancar e enche **só as tabelas que
+estiverem vazias**. O ficheiro descreve o sentido IDA; a VOLTA é o mesmo percurso ao contrário
+(`minutos = total − minutos da IDA`). As partidas são geradas de 30 em 30 min a partir da hora indicada, durante todo
+o dia (para a demo funcionar a qualquer hora). Depois do primeiro arranque, a fonte de verdade é a base de dados:
+para voltar ao `rede.json`, apagar os dados (`docker compose down -v`).
+
+Rede de demonstração (operadores e matrículas fictícios):
+
+| Linha | Percurso (IDA) | Concelhos |
+|---|---|---|
+| L1 | Braga – Central → Braga – Gualtar → Guimarães – Caldas das Taipas → Guimarães – Azurém → Guimarães – Toural | Braga, Guimarães |
+| L2 | Braga – Central → Braga – Real → Barcelos – Centro | Braga, Barcelos |
+| L3 | Viana – Estação → Viana – Darque → Barcelos – Barcelinhos → Barcelos – Centro | Viana do Castelo, Barcelos |
+| L4 | Barcelos – Centro → Barcelos – Barcelinhos → Famalicão – Estação | Barcelos, V. N. Famalicão |
+| L5 | Guimarães – Toural → Famalicão – Riba de Ave → Famalicão – Estação | Guimarães, V. N. Famalicão |
+| L6 | Braga – Central → Braga – Ferreiros → Famalicão – Estação | Braga, V. N. Famalicão |
 
 ## 8. Design pattern
 
@@ -184,24 +301,43 @@ que verifica a jurisdição antes de deixar registar o imprevisto.
 
 | Método | Caminho | Para quê |
 |---|---|---|
-| GET | `/api/rede` | Linhas, postes e técnicos |
-| GET | `/api/rede/postes/{posteId}` | Dados de um poste e das suas linhas |
+| GET | `/api/rede` | Linhas (com concelhos, dois sentidos, paragens por ordem e partidas), postes, técnicos e autocarros |
+| GET | `/api/rede/postes/{posteId}` | Um poste e os serviços (linha + sentido) que lá param, com as horas de passagem |
+| POST | `/api/incidentes/previsao` | Pré-visualização: o que cada paragem vai mostrar (não grava) |
 | POST | `/api/incidentes` | Registar imprevisto |
 | POST | `/api/incidentes/{id}/encerrar` | Encerrar imprevisto |
 | GET | `/api/incidentes/ativos` | Imprevistos ativos |
 | GET (SSE) | `/api/postes/{posteId}/stream` | Ligação do ecrã do poste |
 | GET | `/api/postes/ligados` | Ecrãs ligados por poste |
+| GET | `/api/postes/avisos` | Avisos que cada poste está a mostrar agora (painel do técnico) |
 | GET | `/api/metricas/latencia` | Tempos de entrega (RNF02) |
 | GET | `/api/auditoria` | Últimos registos de auditoria |
 
 ## 10. Guião da demo (ajustável)
 
-Rede: **L1** Braga ↔ Guimarães · **L2** Braga ↔ Barcelos · **L3** Guimarães ↔ Famalicão.
-Postes: `POSTE-BRG-01` (L1, L2) · `POSTE-GMR-01` (L1, L3) · `POSTE-BCL-01` (L2) · `POSTE-VNF-01` (L3).
+Ecrãs a abrir (um por PC), todos na **linha L1** ou perto dela, para se ver o "antes" e o "depois" do local:
 
-1. **Estado inicial:** cada PC mostra a sua paragem, com linhas e tempos diferentes.
-2. **Imprevisto:** `tecnico.braga` regista corte de via na L1 (+15 min) → BRG-01 e GMR-01 mostram o aviso em < 10 s; BCL-01 e VNF-01 não mudam.
-3. **RBAC:** `tecnico.barcelos` tenta registar na L3 → 403 ACESSO_NEGADO, nenhum ecrã muda.
-4. **Falha:** desligar o Wi-Fi do PC de GMR-01, registar novo imprevisto na L1 → BRG-01 atualiza; GMR-01 recebe o aviso quando volta a ligar.
-5. **Fim:** encerrar o imprevisto → os ecrãs voltam ao normal.
-6. **Bastidores:** mostrar no Kafka UI (http://localhost:8090) as mensagens nos tópicos e em `/api/auditoria` os registos.
+| PC | Poste | Porquê |
+|---|---|---|
+| 1 | `POSTE-BRG-02` (Braga – Gualtar) | antes do local → não muda |
+| 2 | `POSTE-GMR-03` (Caldas das Taipas) | é o local → muda |
+| 3 | `POSTE-GMR-02` (Azurém) | depois do local → muda |
+| 4 | `POSTE-BCL-01` (Barcelos – Centro) | outra linha → não muda |
+
+1. **Estado inicial:** cada ecrã mostra as próximas passagens (linha, destino, hora prevista) da sua paragem.
+2. **Atraso numa viagem:** `tecnico.braga` escolhe L1 → "→ Guimarães – Toural" → Atraso → Caldas das Taipas →
+   "Uma viagem" (a próxima a passar em Taipas, autocarro AA-11-BG) → 15 min. A pré-visualização mostra Central e
+   Gualtar sem alteração e, em Taipas, Azurém e Toural, **só a passagem dessa viagem** com `hora → hora+15`.
+   Registar → em < 10 s só essa linha fica riscada em Taipas e Azurém; a viagem seguinte continua "A horas".
+3. **Corte de via num período:** Corte de via de Gualtar até Caldas das Taipas, "Um período" de agora a +1 h, +10 min.
+   Gualtar e Taipas mostram "SEM SERVIÇO" nas passagens dessa hora; Azurém mostra +10 nas mesmas viagens;
+   as passagens depois do período ficam normais.
+4. **RBAC:** trocar a sessão para `tecnico.barcelos` e tentar registar na L1 → 403 ACESSO_NEGADO, nenhum ecrã muda;
+   aparece "Acesso negado" no registo de atividade. (`tecnico.barcelos` pode alterar a L2, L3 e L4.)
+5. **Falha:** desligar o Wi-Fi do PC de Azurém, registar um novo imprevisto na L1 → Taipas atualiza;
+   Azurém recebe o aviso (recalculado) quando volta a ligar.
+6. **Fim automático:** registar um período curto (início agora, fim daqui a 2 min) → quando o período acaba, o imprevisto
+   encerra-se sozinho (registo: "encerrado automaticamente (fim do período)") e os ecrãs voltam ao normal.
+7. **Fim manual:** encerrar os restantes imprevistos → os ecrãs voltam ao horário normal.
+8. **Bastidores:** Kafka UI (http://localhost:8090), tópico `pmpu.postes.avisos`: um aviso por paragem afetada, com
+   `ambito`, `efeito` e só as `passagens` afetadas; `/api/auditoria` com os registos.

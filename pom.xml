@@ -67,6 +67,12 @@
 
         <!-- Testes -->
         <dependency>
+            <!-- Base de dados em memória: os testes correm sem Docker -->
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>

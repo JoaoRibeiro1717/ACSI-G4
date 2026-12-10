@@ -6,8 +6,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Map;
-
 /** Consulta da rede, usada pelo painel do técnico e pelos ecrãs dos postes. */
 @RestController
 @RequestMapping("/api/rede")
@@ -19,17 +17,15 @@ public class RedeController {
         this.rede = rede;
     }
 
+    /** Linhas (com os dois sentidos, paragens e partidas), postes, técnicos e autocarros. */
     @GetMapping
     public Rede.Dados rede() {
         return rede.dados();
     }
 
+    /** O poste e os serviços que lá param, com as horas de passagem – é o que o ecrã do poste mostra. */
     @GetMapping("/postes/{posteId}")
-    public ResponseEntity<Map<String, Object>> poste(@PathVariable String posteId) {
-        return rede.poste(posteId)
-                .<ResponseEntity<Map<String, Object>>>map(p -> ResponseEntity.ok(Map.of(
-                        "poste", p,
-                        "linhas", rede.linhasDoPoste(posteId))))
-                .orElse(ResponseEntity.notFound().build());
+    public ResponseEntity<Rede.VistaPoste> poste(@PathVariable String posteId) {
+        return rede.vistaPoste(posteId).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
     }
 }

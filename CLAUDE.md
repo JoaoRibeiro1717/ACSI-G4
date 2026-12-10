@@ -19,8 +19,11 @@ e a documentação são em **português de Portugal**.
 
 ## Cenário escolhido
 **Atualização em tempo real dos ecrãs dos postes das paragens quando há um imprevisto** (UC3.2, com UC6.1).
-O técnico municipal regista um imprevisto numa linha → em **< 10 s (RNF02)** os ecrãs das paragens dessa linha mostram o aviso;
-as outras paragens não mudam. Também se demonstra: RBAC por município (RNF09), auditoria (RNF10),
+O técnico municipal regista um imprevisto **localizado** (linha → sentido → paragem ou troço) → em **< 10 s (RNF02)**
+os ecrãs das paragens afetadas mostram o aviso e as próximas passagens (hora prevista riscada → nova hora, ou "sem serviço").
+Paragens antes do local, o outro sentido e as outras linhas não mudam. Âmbito: **viagem** (por defeito no atraso) ou
+**período** (por defeito nos outros tipos); só as passagens dessa viagem/período mudam e o imprevisto encerra-se sozinho no fim.
+A regra está no `GeradorAvisos` (ver `docs/contratos.md`, secção 1). Também se demonstra: RBAC por município (RNF09), auditoria (RNF10),
 falha de um poste isolada e recuperação ao religar (RNF11).
 
 Componentes: Painel do Técnico {O3.2.1.i} · P4 Imprevistos e Postes {O3.2.1.c}/{O3.2.1.d} · P7 RBAC {O6.1.1.c} e Auditoria {O6.2.c}/{O6.2.d}
@@ -39,8 +42,8 @@ P3 (simulador) é **extra opcional** – ver "Plano".
 ## Plano (por ordem)
 1. **Pôr o projeto a correr** (`docker compose up -d` + aplicação) e corrigir erros de compilação/arranque.
    O projeto foi escrito sem ser compilado – espera-se alguns ajustes.
-2. **Passar a rede para a base de dados**: tabelas `linhas`, `postes`, `linha_paragem`, `tecnicos` (além de `incidentes` e `auditoria`).
-   `rede.json` passa a servir só para encher as tabelas no primeiro arranque. Atualizar `docs/contratos.md` (secção 7).
+2. ~~**Passar a rede para a base de dados**~~ (feito): tabelas `linhas`, `postes`, `linha_paragem`, `partidas`, `tecnicos`,
+   `autocarros` (além de `incidentes` e `auditoria`); `rede.json` só enche as tabelas vazias. Imprevistos localizados.
 3. Testar o guião da demo (`docs/contratos.md`, secção 10) e os testes (`mvn test`).
 4. **Extra, só se 1–3 estiverem prontos:** P3 simples – temporizador que move autocarros simulados ao longo das linhas,
    publica posições num tópico Kafka, mapa no painel do técnico (ex.: Leaflet); um imprevisto atrasa os autocarros da linha

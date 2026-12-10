@@ -1,5 +1,7 @@
 package pt.uminho.pmpu.incidentes;
 
+import pt.uminho.pmpu.rede.Sentido;
+
 /**
  * Mensagens que entram e circulam no cenário (o "fora da caixa").
  * Ver docs/contratos.md para os exemplos JSON.
@@ -8,9 +10,20 @@ public final class Mensagens {
 
     private Mensagens() {}
 
-    /** Entrada: o que o painel do técnico envia em POST /api/incidentes. */
-    public record PedidoIncidente(String tecnico, String linhaId, TipoIncidente tipo,
-                                  Integer atrasoMin, String descricao) {}
+    /**
+     * Entrada: o que o painel do técnico envia em POST /api/incidentes (e em POST /api/incidentes/previsao).
+     *
+     * @param posteFimId  fim do troço – só no corte de via
+     * @param ambito      VIAGEM ou PERIODO; se vier vazio: VIAGEM no ATRASO, PERIODO nos outros tipos
+     * @param partida     (viagem) hora de partida da viagem, "HH:mm"
+     * @param autocarro   (viagem) matrícula do autocarro
+     * @param inicio      (período) instante de início em ms; vazio = agora
+     * @param fim         (período) instante de fim em ms; ou, em alternativa, duracaoMin
+     */
+    public record PedidoIncidente(String tecnico, String linhaId, Sentido sentido, String posteId, String posteFimId,
+                                  TipoIncidente tipo, Integer atrasoMin, String descricao,
+                                  Ambito ambito, String partida, String autocarro,
+                                  Long inicio, Long fim, Integer duracaoMin) {}
 
     /** Entrada: o que o painel envia em POST /api/incidentes/{id}/encerrar. */
     public record PedidoEncerrar(String tecnico) {}
@@ -18,8 +31,9 @@ public final class Mensagens {
     /** Ação do evento publicado no tópico pmpu.incidentes. */
     public enum Acao { CRIADO, ENCERRADO }
 
-    /** Evento publicado no tópico pmpu.incidentes (chave = linhaId). */
-    public record EventoIncidente(String eventId, Acao acao, String incidenteId, String linhaId,
-                                  TipoIncidente tipo, int atrasoMin, String descricao,
-                                  String tecnico, String municipio, long criadoEm) {}
+    /** Evento publicado no tópico pmpu.incidentes (chave = linhaId). inicio/fim já vêm resolvidos (ms). */
+    public record EventoIncidente(String eventId, Acao acao, String incidenteId, String linhaId, Sentido sentido,
+                                  String posteId, String posteFimId, TipoIncidente tipo, int atrasoMin,
+                                  String descricao, Ambito ambito, String partida, String autocarro,
+                                  long inicio, long fim, String tecnico, String municipio, long criadoEm) {}
 }
