@@ -1,146 +1,503 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="pt-PT">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Painel do Técnico Municipal – PMPU</title>
 <style>
+  :root {
+    --fundo: #f3f5f8; --cartao: #fff; --texto: #18222f; --suave: #5b6878; --linha: #e3e8ee;
+    --azul: #1f5fd1; --azul-claro: #e8f0fd; --marinho: #13294b;
+    --verde: #17803d; --verde-claro: #e4f5ea; --vermelho: #b42318; --vermelho-claro: #fdecea;
+    --ambar: #9a5b00; --ambar-claro: #fff4dc; --raio: 10px;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, "Segoe UI", sans-serif; background: #f4f6f8; color: #1d2733; }
-  header { background: #13294b; color: #fff; padding: 16px 28px; }
-  header h1 { margin: 0; font-size: 1.3rem; }
-  header p { margin: 4px 0 0; opacity: .75; font-size: .9rem; }
-  main { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; padding: 20px 28px; }
-  section { background: #fff; border-radius: 10px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  h2 { margin: 0 0 14px; font-size: 1.05rem; }
-  label { display: block; font-size: .85rem; margin: 10px 0 4px; color: #4b5866; }
-  select, input, textarea { width: 100%; padding: 8px 10px; border: 1px solid #c9d1da; border-radius: 6px; font: inherit; }
-  textarea { resize: vertical; min-height: 60px; }
-  button { margin-top: 14px; padding: 10px 16px; border: 0; border-radius: 6px; background: #1f6feb; color: #fff; font-weight: 600; cursor: pointer; }
-  button.secundario { background: #e5e9ee; color: #1d2733; margin-top: 0; padding: 6px 10px; }
-  #resultado { margin-top: 14px; padding: 10px 12px; border-radius: 6px; display: none; font-size: .9rem; }
-  .ok { background: #e3f6e8; color: #116329; display: block !important; }
-  .erro { background: #fde8e7; color: #a4211b; display: block !important; }
-  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-  td, th { text-align: left; padding: 6px 4px; border-bottom: 1px solid #eef1f4; }
-  .pill { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: .8rem; }
-  .on { background: #e3f6e8; color: #116329; } .off { background: #fde8e7; color: #a4211b; }
-  .metricas { display: flex; gap: 18px; font-size: .9rem; }
-  .metricas b { font-size: 1.2rem; display: block; }
-  a { color: #1f6feb; }
+  body { margin: 0; font: 15px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; background: var(--fundo); color: var(--texto); }
+  h1, h2, h3 { margin: 0; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  a { color: var(--azul); }
+
+  /* Barra do topo */
+  .topo { display: flex; align-items: center; gap: 16px; padding: 12px 28px; background: var(--marinho); color: #fff; flex-wrap: wrap; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .topo h1 { font-size: 1.05rem; font-weight: 600; letter-spacing: .2px; }
+  .topo h1 span { opacity: .6; font-weight: 400; }
+  .sessao { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: .9rem; }
+  .sessao b { font-weight: 600; }
+  .sessao select { background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); color: #fff; border-radius: 6px; padding: 5px 8px; }
+  .sessao select option { color: var(--texto); }
+
+  main { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(380px, 1fr); gap: 20px; padding: 20px 28px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .coluna { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  section { background: var(--cartao); border-radius: var(--raio); padding: 18px 20px; box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 0 0 1px var(--linha); }
+  section > h2 { font-size: 1rem; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+  .contador { background: var(--fundo); color: var(--suave); font-size: .78rem; padding: 1px 8px; border-radius: 10px; font-weight: 500; }
+  .vazio { color: var(--suave); font-size: .9rem; padding: 6px 0; }
+
+  /* Formulário em passos */
+  .passo { padding: 14px 0; border-top: 1px solid var(--linha); }
+  .passo:first-of-type { border-top: 0; padding-top: 0; }
+  .passo h3 { font-size: .88rem; font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .num { width: 22px; height: 22px; border-radius: 50%; background: var(--marinho); color: #fff; font-size: .75rem; display: inline-grid; place-items: center; }
+  .opcional { color: var(--suave); font-weight: 400; }
+
+  .escolhas { display: grid; gap: 8px; }
+  .escolhas.tipos { grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 1100px) { .escolhas.tipos { grid-template-columns: repeat(2, 1fr); } }
+  .escolha { position: relative; }
+  .escolha input { position: absolute; opacity: 0; pointer-events: none; }
+  .escolha label { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: 8px; cursor: pointer; transition: border-color .15s, background .15s; }
+  .escolha label:hover { border-color: #b8c4d3; }
+  .escolha input:checked + label { border-color: var(--azul); background: var(--azul-claro); box-shadow: 0 0 0 1px var(--azul); }
+  .escolha input:focus-visible + label { outline: 2px solid var(--azul); outline-offset: 2px; }
+  .tipos .escolha label { flex-direction: column; text-align: center; gap: 6px; padding: 12px 6px; font-size: .86rem; }
+  .tipos svg { width: 24px; height: 24px; color: var(--marinho); }
+  .linha-id { font-weight: 700; min-width: 28px; }
+  .linha-txt { flex: 1; min-width: 0; }
+  .linha-txt small { display: block; color: var(--suave); font-size: .8rem; }
+  .etiqueta { font-size: .74rem; padding: 2px 8px; border-radius: 10px; white-space: nowrap; font-weight: 500; }
+  .etiqueta.fora { background: var(--ambar-claro); color: var(--ambar); }
+  .etiqueta.dentro { background: var(--verde-claro); color: var(--verde); }
+
+  .campo { display: flex; align-items: center; gap: 10px; }
+  .campo input[type=number] { width: 90px; padding: 8px 10px; border: 1px solid #c9d2dd; border-radius: 6px; }
+  textarea { width: 100%; padding: 9px 11px; border: 1px solid #c9d2dd; border-radius: 6px; resize: vertical; min-height: 64px; }
+  input:focus, textarea:focus, select:focus { outline: 2px solid var(--azul); outline-offset: 0; border-color: transparent; }
+  .dica { font-size: .82rem; color: var(--suave); margin-top: 6px; }
+  .dica.alerta { color: var(--ambar); }
+
+  /* Pré-visualização */
+  .previa { background: #f7f9fb; border: 1px dashed #c9d2dd; border-radius: 8px; padding: 14px; margin-top: 4px; }
+  .previa h3 { margin-bottom: 8px; }
+  .ecra { background: #0d1b2e; color: #ffd166; border-radius: 6px; padding: 10px 12px; font-weight: 600; font-size: .92rem; margin-bottom: 10px; }
+  .ecra::before { content: "⚠ "; }
+  .previa ul { margin: 0; padding: 0; list-style: none; font-size: .88rem; }
+  .previa li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; }
+  .previa li span:last-child { color: var(--suave); }
+
+  .acoes { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+  .btn { border: 0; border-radius: 7px; padding: 10px 18px; font-weight: 600; cursor: pointer; background: var(--azul); color: #fff; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+  .btn.sec { background: #fff; color: var(--texto); border: 1px solid #c9d2dd; padding: 6px 12px; font-weight: 500; }
+  .btn.sec:hover { background: var(--fundo); }
+
+  .resultado { margin-top: 12px; padding: 10px 12px; border-radius: 7px; font-size: .9rem; display: none; }
+  .resultado.ok { display: block; background: var(--verde-claro); color: var(--verde); }
+  .resultado.erro { display: block; background: var(--vermelho-claro); color: var(--vermelho); }
+
+  /* Cartões de imprevistos e paragens */
+  .lista { display: grid; gap: 10px; }
+  .cartao { border: 1px solid var(--linha); border-radius: 8px; padding: 12px 14px; }
+  .cartao .cab { display: flex; align-items: center; gap: 10px; }
+  .cartao .cab h3 { font-size: .95rem; flex: 1; min-width: 0; }
+  .cartao .meta { color: var(--suave); font-size: .82rem; margin-top: 4px; }
+  .cartao .msg { margin-top: 8px; font-size: .88rem; }
+  .imprevisto { border-left: 4px solid var(--ambar); }
+  .tipo-chip { display: inline-flex; align-items: center; gap: 5px; font-size: .8rem; background: var(--ambar-claro); color: var(--ambar); padding: 2px 8px; border-radius: 10px; font-weight: 500; }
+  .tipo-chip svg { width: 14px; height: 14px; }
+
+  .paragens { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+  .paragem.realce { border-color: var(--azul); box-shadow: 0 0 0 1px var(--azul); }
+  .estado { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 500; }
+  .estado::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .estado.on { color: var(--verde); } .estado.off { color: var(--vermelho); }
+  .aviso-ecra { margin-top: 8px; font-size: .84rem; background: var(--ambar-claro); color: #6b4000; padding: 6px 8px; border-radius: 6px; }
+  .normal { margin-top: 8px; font-size: .84rem; color: var(--suave); }
+
+  /* Registo de atividade */
+  .registo { list-style: none; margin: 0; padding: 0; font-size: .88rem; }
+  .registo li { display: grid; grid-template-columns: 64px 22px 1fr; gap: 8px; padding: 7px 0; border-top: 1px solid var(--linha); align-items: start; }
+  .registo li:first-child { border-top: 0; }
+  .registo time { color: var(--suave); font-variant-numeric: tabular-nums; }
+  .ico { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: .72rem; font-weight: 700; }
+  .ico.reg { background: var(--azul-claro); color: var(--azul); }
+  .ico.env { background: var(--verde-claro); color: var(--verde); }
+  .ico.neg { background: var(--vermelho-claro); color: var(--vermelho); }
+  .ico.enc { background: #eceff3; color: var(--suave); }
+  .ico.err { background: var(--vermelho-claro); color: var(--vermelho); }
+
+  .rnf { grid-column: 1 / -1; color: var(--suave); font-size: .82rem; text-align: center; padding-bottom: 8px; font-variant-numeric: tabular-nums; }
+  .rnf b { color: var(--texto); font-weight: 600; }
+  .rnf .cumpre { color: var(--verde); } .rnf .falha { color: var(--vermelho); }
 </style>
 </head>
 <body>
-<header>
-  <h1>PMPU · Painel do Técnico Municipal</h1>
-  <p>Registo de imprevistos e atualização dos postes informativos das paragens</p>
+
+<header class="topo">
+  <h1>PMPU <span>· Painel do Técnico Municipal</span></h1>
+  <div class="sessao">
+    <span>Sessão: <b id="sessao-atual">—</b></span>
+    <label for="tecnico" class="sr">Trocar de técnico</label>
+    <select id="tecnico" title="Simula o login de outro técnico"></select>
+  </div>
 </header>
 
 <main>
-  <section>
-    <h2>Registar imprevisto</h2>
-    <label for="tecnico">Técnico (simula o login)</label>
-    <select id="tecnico"></select>
-    <label for="linha">Linha afetada</label>
-    <select id="linha"></select>
-    <label for="tipo">Tipo de imprevisto</label>
-    <select id="tipo">
-      <option value="ATRASO">Atraso</option>
-      <option value="CORTE_VIA">Corte de via</option>
-      <option value="DESVIO">Desvio</option>
-      <option value="PARAGEM_SUPRIMIDA">Paragem suprimida</option>
-    </select>
-    <label for="atraso">Atraso previsto (min)</label>
-    <input id="atraso" type="number" min="0" value="15">
-    <label for="descricao">Descrição (opcional)</label>
-    <textarea id="descricao" placeholder="Ex.: obras na Av. da Liberdade"></textarea>
-    <button id="registar">Registar e enviar para os postes</button>
-    <div id="resultado"></div>
-  </section>
+  <div class="coluna">
+    <section>
+      <h2>Registar imprevisto</h2>
 
-  <section>
-    <h2>Imprevistos ativos</h2>
-    <table><thead><tr><th>ID</th><th>Linha</th><th>Tipo</th><th>Técnico</th><th></th></tr></thead>
-      <tbody id="ativos"></tbody></table>
+      <div class="passo">
+        <h3><span class="num">1</span> Linha afetada</h3>
+        <div class="escolhas" id="linhas"></div>
+        <p class="dica alerta" id="dica-linha" hidden></p>
+      </div>
 
-    <h2 style="margin-top:24px">Postes</h2>
-    <table><thead><tr><th>Poste</th><th>Paragem</th><th>Ecrã</th></tr></thead>
-      <tbody id="postes"></tbody></table>
+      <div class="passo">
+        <h3><span class="num">2</span> Tipo de imprevisto</h3>
+        <div class="escolhas tipos" id="tipos"></div>
+      </div>
 
-    <h2 style="margin-top:24px">Tempo até ao poste (RNF02: &lt; 10 s)</h2>
-    <div class="metricas" id="metricas"></div>
-  </section>
+      <div class="passo" id="passo-atraso">
+        <h3><span class="num">3</span> Atraso previsto <span class="opcional" id="atraso-opcional">(opcional)</span></h3>
+        <div class="campo"><input id="atraso" type="number" min="0" max="240" value="15"> minutos</div>
+      </div>
+
+      <div class="passo">
+        <h3><span class="num" id="num-descricao">4</span> Descrição <span class="opcional">(opcional)</span></h3>
+        <textarea id="descricao" maxlength="200" placeholder="Ex.: obras na Av. da Liberdade"></textarea>
+      </div>
+
+      <div class="previa" id="previa">
+        <h3>Pré-visualização</h3>
+        <div class="ecra" id="previa-texto"></div>
+        <ul id="previa-paragens"></ul>
+      </div>
+
+      <div class="acoes">
+        <button class="btn" id="registar">Registar e enviar para os postes</button>
+      </div>
+      <div class="resultado" id="resultado" role="status"></div>
+    </section>
+
+    <section>
+      <h2>Imprevistos ativos <span class="contador" id="n-ativos">0</span></h2>
+      <div class="lista" id="ativos"></div>
+    </section>
+  </div>
+
+  <div class="coluna">
+    <section>
+      <h2>Paragens <span class="contador" id="n-ligados"></span></h2>
+      <div class="lista paragens" id="paragens"></div>
+    </section>
+
+    <section>
+      <h2>Registo de atividade</h2>
+      <ul class="registo" id="registo"><li class="vazio">Sem atividade registada.</li></ul>
+    </section>
+  </div>
+
+  <div class="rnf" id="rnf">RNF02 · ainda sem avisos entregues</div>
 </main>
 
 <script>
-  let rede;
+  // ---------- Dados fixos ----------
+  const ICONES = {
+    ATRASO: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    CORTE_VIA: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M7 12h10"/></svg>',
+    DESVIO: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20V10a4 4 0 0 1 4-4h8"/><path d="M15 3l3 3-3 3"/></svg>',
+    PARAGEM_SUPRIMIDA: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="3" width="14" height="12" rx="2"/><path d="M12 15v6M9 7l6 4M15 7l-6 4"/></svg>'
+  };
+  const TIPOS = [
+    { id: "ATRASO", nome: "Atraso", atraso: "obrigatorio" },
+    { id: "CORTE_VIA", nome: "Corte de via", atraso: "opcional" },
+    { id: "DESVIO", nome: "Desvio", atraso: "nao" },
+    { id: "PARAGEM_SUPRIMIDA", nome: "Paragem suprimida", atraso: "nao" }
+  ];
+  const nomeTipo = id => (TIPOS.find(t => t.id === id) || { nome: id }).nome;
+
+  // ---------- Estado ----------
+  let rede = null;
+  let ativos = [];
+  let ligados = {};
   const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const tecnicoAtual = () => rede.tecnicos.find(t => t.username === $("tecnico").value);
+  const linhaAtual = () => rede.linhas.find(l => l.id === document.querySelector('input[name=linha]:checked')?.value);
+  const tipoAtual = () => TIPOS.find(t => t.id === document.querySelector('input[name=tipo]:checked')?.value);
+  const linhaPorId = id => rede.linhas.find(l => l.id === id);
+  const postePorId = id => rede.postes.find(p => p.id === id);
+  const naArea = (linha, tec) => !!(linha && tec && linha.municipios.includes(tec.municipio));
+
+  /** Mesmo texto que GeradorAvisos.mensagem(...) no servidor – manter os dois iguais. */
+  function textoAviso(tipo, linhaId, atrasoMin, descricao) {
+    let base;
+    switch (tipo) {
+      case "ATRASO": base = `Linha ${linhaId}: atraso previsto de ${atrasoMin} min.`; break;
+      case "DESVIO": base = `Linha ${linhaId}: percurso desviado.`; break;
+      case "CORTE_VIA": base = `Linha ${linhaId}: corte de via no percurso` + (atrasoMin > 0 ? ` (atraso de ${atrasoMin} min).` : "."); break;
+      case "PARAGEM_SUPRIMIDA": base = `Linha ${linhaId}: paragem suprimida temporariamente.`; break;
+      default: base = `Linha ${linhaId}.`;
+    }
+    const d = (descricao || "").trim();
+    return d ? `${base} ${d}` : base;
+  }
+
+  function haQuantoTempo(ms) {
+    const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+    if (s < 60) return "há poucos segundos";
+    const m = Math.floor(s / 60);
+    if (m < 60) return `há ${m} min`;
+    const h = Math.floor(m / 60);
+    return `há ${h} h ${m % 60} min`;
+  }
+  const hora = ms => new Date(ms).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+  // ---------- Sessão ----------
+  function mudarSessao() {
+    const t = tecnicoAtual();
+    $("sessao-atual").textContent = `${t.username} – ${t.municipio}`;
+    localStorage.setItem("pmpu.tecnico", t.username);
+    desenharLinhas();
+    desenharAtivos();
+    atualizarFormulario();
+  }
+
+  // ---------- Formulário ----------
+  function desenharLinhas() {
+    const tec = tecnicoAtual();
+    const escolhida = linhaAtual()?.id
+      || rede.linhas.find(l => naArea(l, tec))?.id
+      || rede.linhas[0].id;
+    $("linhas").innerHTML = rede.linhas.map(l => {
+      const dentro = naArea(l, tec);
+      return `<div class="escolha">
+        <input type="radio" name="linha" id="linha-${l.id}" value="${l.id}" ${l.id === escolhida ? "checked" : ""}>
+        <label for="linha-${l.id}">
+          <span class="linha-id">${esc(l.id)}</span>
+          <span class="linha-txt">${esc(l.nome)}<small>${l.paragens.length} paragens · ${esc(l.municipios.join(", "))}</small></span>
+          <span class="etiqueta ${dentro ? "dentro" : "fora"}">${dentro ? "na sua área" : "fora da sua área"}</span>
+        </label></div>`;
+    }).join("");
+  }
+
+  function desenharTipos() {
+    $("tipos").innerHTML = TIPOS.map((t, i) => `<div class="escolha">
+        <input type="radio" name="tipo" id="tipo-${t.id}" value="${t.id}" ${i === 0 ? "checked" : ""}>
+        <label for="tipo-${t.id}">${ICONES[t.id]}<span>${t.nome}</span></label></div>`).join("");
+  }
+
+  function atrasoPedido() {
+    const t = tipoAtual();
+    return t.atraso === "nao" ? 0 : Math.max(0, Number($("atraso").value || 0));
+  }
+
+  function atualizarFormulario() {
+    const linha = linhaAtual(), tipo = tipoAtual(), tec = tecnicoAtual();
+
+    // Atraso só quando o tipo o justifica
+    $("passo-atraso").hidden = tipo.atraso === "nao";
+    $("atraso-opcional").hidden = tipo.atraso !== "opcional";
+    if (tipo.atraso === "opcional" && document.activeElement !== $("atraso") && $("atraso").dataset.tipo !== tipo.id) $("atraso").value = 0;
+    if (tipo.atraso === "obrigatorio" && $("atraso").dataset.tipo !== tipo.id && Number($("atraso").value) === 0) $("atraso").value = 15;
+    $("atraso").dataset.tipo = tipo.id;
+    $("num-descricao").textContent = tipo.atraso === "nao" ? "3" : "4";
+
+    // Aviso de jurisdição (pode escolher na mesma, para demonstrar o 403)
+    const dentro = naArea(linha, tec);
+    $("dica-linha").hidden = dentro;
+    $("dica-linha").textContent = dentro ? "" :
+      `A linha ${linha.id} não serve ${tec.municipio}: o pedido vai ser recusado (403 – RBAC, RNF09).`;
+
+    // Pré-visualização
+    $("previa-texto").textContent = textoAviso(tipo.id, linha.id, atrasoPedido(), $("descricao").value);
+    $("previa-paragens").innerHTML = `<li><b>${linha.paragens.length} paragens afetadas</b><span></span></li>` +
+      linha.paragens.map(p => {
+        const poste = postePorId(p.posteId);
+        const on = (ligados[p.posteId] || 0) > 0;
+        return `<li><span>${esc(poste?.nome || p.posteId)} <span style="color:var(--suave)">→ ${esc(p.destino)}</span></span>
+          <span>${on ? "ecrã ligado" : "ecrã desligado – recebe ao religar"}</span></li>`;
+      }).join("");
+
+    const invalido = tipo.atraso === "obrigatorio" && atrasoPedido() < 1;
+    $("registar").disabled = invalido;
+    $("registar").title = invalido ? "Indique o atraso em minutos" : "";
+    desenharParagens();
+  }
 
   function mostrar(texto, ok) {
     const r = $("resultado");
     r.textContent = texto;
-    r.className = ok ? "ok" : "erro";
+    r.className = "resultado " + (ok ? "ok" : "erro");
+  }
+
+  async function lerCorpo(r) {
+    try { return await r.json(); } catch { return {}; }
   }
 
   async function registar() {
+    const linha = linhaAtual(), tipo = tipoAtual();
     const pedido = {
       tecnico: $("tecnico").value,
-      linhaId: $("linha").value,
-      tipo: $("tipo").value,
-      atrasoMin: Number($("atraso").value || 0),
-      descricao: $("descricao").value
+      linhaId: linha.id,
+      tipo: tipo.id,
+      atrasoMin: atrasoPedido(),
+      descricao: $("descricao").value.trim()
     };
-    const inicio = performance.now();
-    const r = await fetch("/api/incidentes", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pedido)
-    });
-    const corpo = await r.json();
-    const ms = Math.round(performance.now() - inicio);
-    if (r.status === 201) mostrar(`✔ Imprevisto ${corpo.id} registado (${ms} ms). Os postes da linha ${corpo.linhaId} vão ser atualizados.`, true);
-    else mostrar(`✖ ${r.status} ${corpo.erro}: ${corpo.mensagem}`, false);
+    $("registar").disabled = true;
+    try {
+      const r = await fetch("/api/incidentes", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pedido)
+      });
+      const corpo = await lerCorpo(r);
+      if (r.status === 201) {
+        mostrar(`Imprevisto ${corpo.id} registado. A enviar para ${linha.paragens.length} postes da linha ${linha.id}.`, true);
+        $("descricao").value = "";
+      } else if (r.status === 403) {
+        mostrar(`Acesso negado (403): ${corpo.mensagem || "sem permissão para esta linha."}`, false);
+      } else {
+        mostrar(`Erro ${r.status}: ${corpo.mensagem || "não foi possível registar o imprevisto."}`, false);
+      }
+    } catch (e) {
+      mostrar("Sem ligação ao servidor.", false);
+    }
+    atualizarFormulario();
     atualizar();
   }
 
   async function encerrar(id) {
-    const r = await fetch(`/api/incidentes/${id}/encerrar`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tecnico: $("tecnico").value })
-    });
-    const corpo = await r.json();
-    if (r.ok) mostrar(`✔ Imprevisto ${id} encerrado.`, true);
-    else mostrar(`✖ ${r.status} ${corpo.erro}: ${corpo.mensagem}`, false);
+    try {
+      const r = await fetch(`/api/incidentes/${encodeURIComponent(id)}/encerrar`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tecnico: $("tecnico").value })
+      });
+      const corpo = await lerCorpo(r);
+      if (r.ok) mostrar(`Imprevisto ${id} encerrado. Os postes vão deixar de mostrar o aviso.`, true);
+      else if (r.status === 403) mostrar(`Acesso negado (403): ${corpo.mensagem || ""}`, false);
+      else mostrar(`Erro ${r.status}: ${corpo.mensagem || "não foi possível encerrar."}`, false);
+    } catch (e) {
+      mostrar("Sem ligação ao servidor.", false);
+    }
     atualizar();
   }
 
-  async function atualizar() {
-    const [ativos, ligados, lat] = await Promise.all([
-      fetch("/api/incidentes/ativos").then(r => r.json()),
-      fetch("/api/postes/ligados").then(r => r.json()),
-      fetch("/api/metricas/latencia").then(r => r.json())
-    ]);
+  // ---------- Listas ----------
+  function desenharAtivos() {
+    $("n-ativos").textContent = ativos.length;
+    const tec = tecnicoAtual();
     $("ativos").innerHTML = ativos.length === 0
-      ? `<tr><td colspan="5" style="opacity:.6">Sem imprevistos ativos</td></tr>`
-      : ativos.map(i => `<tr><td>${i.id}</td><td>${i.linhaId}</td><td>${i.tipo}</td><td>${i.tecnico}</td>
-          <td><button class="secundario" onclick="encerrar('${i.id}')">Encerrar</button></td></tr>`).join("");
-    $("postes").innerHTML = rede.postes.map(p => {
-      const n = ligados[p.id] || 0;
-      return `<tr><td><a href="poste.html?id=${p.id}" target="_blank">${p.id}</a></td><td>${p.nome}</td>
-        <td><span class="pill ${n > 0 ? "on" : "off"}">${n > 0 ? "ligado" : "desligado"}</span></td></tr>`;
-    }).join("");
-    $("metricas").innerHTML = `
-      <div><b>${lat.avisos}</b>avisos entregues</div>
-      <div><b>${lat.ultimoMs} ms</b>último</div>
-      <div><b>${lat.mediaMs} ms</b>média</div>
-      <div><b>${lat.maximoMs} ms</b>máximo</div>`;
+      ? `<p class="vazio">Sem imprevistos ativos. Todos os postes mostram o serviço normal.</p>`
+      : ativos.map(i => {
+          const l = linhaPorId(i.linhaId);
+          const atraso = i.atrasoMin > 0 ? ` · +${i.atrasoMin} min` : "";
+          const fora = naArea(l, tec) ? "" : ` <span class="etiqueta fora">fora da sua área</span>`;
+          return `<div class="cartao imprevisto">
+            <div class="cab">
+              <h3>${esc(i.linhaId)} · ${esc(l?.nome || "")}</h3>
+              <button class="btn sec" data-encerrar="${esc(i.id)}">Encerrar</button>
+            </div>
+            <div class="meta"><span class="tipo-chip">${ICONES[i.tipo] || ""}${esc(nomeTipo(i.tipo))}${atraso}</span>${fora}</div>
+            ${i.descricao ? `<div class="msg">${esc(i.descricao)}</div>` : ""}
+            <div class="meta">Registado ${haQuantoTempo(i.criadoEm)} por ${esc(i.tecnico)} · ${esc(i.id)}</div>
+          </div>`;
+        }).join("");
   }
 
+  function desenharParagens() {
+    if (!rede) return;
+    const realce = new Set((linhaAtual()?.paragens || []).map(p => p.posteId));
+    const nLigados = rede.postes.filter(p => (ligados[p.id] || 0) > 0).length;
+    $("n-ligados").textContent = `${nLigados}/${rede.postes.length} ligadas`;
+    $("paragens").innerHTML = rede.postes.map(p => {
+      const n = ligados[p.id] || 0;
+      const linhas = rede.linhas.filter(l => l.paragens.some(x => x.posteId === p.id)).map(l => l.id);
+      const avisos = ativos.filter(i => linhas.includes(i.linhaId))
+        .map(i => `<div class="aviso-ecra">⚠ ${esc(textoAviso(i.tipo, i.linhaId, i.atrasoMin, i.descricao))}</div>`).join("");
+      return `<div class="cartao paragem ${realce.has(p.id) ? "realce" : ""}">
+        <div class="cab"><h3>${esc(p.nome)}</h3>
+          <span class="estado ${n > 0 ? "on" : "off"}">${n > 0 ? (n > 1 ? `${n} ecrãs` : "ligado") : "desligado"}</span></div>
+        <div class="meta">${esc(p.id)} · linhas ${esc(linhas.join(", "))} · <a href="poste.html?id=${encodeURIComponent(p.id)}" target="_blank">abrir ecrã</a></div>
+        ${avisos || `<div class="normal">Sem avisos – serviço normal.</div>`}
+      </div>`;
+    }).join("");
+  }
+
+  /** Converte os registos de auditoria (GET /api/auditoria) em frases legíveis. */
+  function descreverRegisto(a) {
+    const det = a.detalhes || "";
+    const inc = det.split(" ")[0];
+    switch (a.acao) {
+      case "INCIDENTE_REGISTADO": {
+        const tipo = det.split(" ")[1];
+        return { c: "reg", s: "+", t: `<b>${esc(a.autor)}</b> registou ${esc(inc)} (${esc(nomeTipo(tipo))}) na linha ${esc(a.alvo)}` };
+      }
+      case "AVISOS_GERADOS": {
+        const n = (det.split("→")[1] || "").split(",").filter(x => x.trim()).length;
+        const fim = det.includes(" ENCERRADO ");
+        return { c: "env", s: "↗", t: `${fim ? "Fim do aviso" : "Aviso"} de ${esc(inc)} enviado para <b>${n} ${n === 1 ? "poste" : "postes"}</b> da linha ${esc(a.alvo)}` };
+      }
+      case "ACESSO_NEGADO":
+        return { c: "neg", s: "✕", t: `<b>Acesso negado</b> a ${esc(a.autor)} (${esc(a.municipio)}) na linha ${esc(a.alvo)}` };
+      case "INCIDENTE_ENCERRADO":
+        return { c: "enc", s: "✓", t: `<b>${esc(a.autor)}</b> encerrou ${esc(inc)} na linha ${esc(a.alvo)}` };
+      case "DLQ_ERRO":
+        return { c: "err", s: "!", t: `Erro no processamento, mensagem enviada para pmpu.erros: ${esc(det)}` };
+      default:
+        return { c: "enc", s: "·", t: `${esc(a.acao)} ${esc(a.alvo || "")} ${esc(det)}` };
+    }
+  }
+
+  function desenharRegisto(registos) {
+    const ultimos = registos.slice(0, 12);
+    $("registo").innerHTML = ultimos.length === 0
+      ? `<li class="vazio">Sem atividade registada.</li>`
+      : ultimos.map(a => {
+          const d = descreverRegisto(a);
+          return `<li><time>${hora(a.timestamp)}</time><span class="ico ${d.c}">${d.s}</span><span>${d.t}</span></li>`;
+        }).join("");
+  }
+
+  function desenharRnf(lat) {
+    if (!lat || !lat.avisos) { $("rnf").textContent = "RNF02 · ainda sem avisos entregues"; return; }
+    const meta = lat.metaMs || 10000;
+    const ok = lat.maximoMs < meta;
+    $("rnf").innerHTML = `RNF02 (&lt; ${meta / 1000} s) · tempo até ao poste: último <b>${lat.ultimoMs} ms</b> · média <b>${lat.mediaMs} ms</b>
+      · máximo <b>${lat.maximoMs} ms</b> · ${lat.avisos} avisos · <span class="${ok ? "cumpre" : "falha"}">${ok ? "cumpre" : "não cumpre"}</span>`;
+  }
+
+  // ---------- Atualização periódica ----------
+  async function atualizar() {
+    const pedir = url => fetch(url).then(r => r.ok ? r.json() : null).catch(() => null);
+    const [a, l, lat, aud] = await Promise.all([
+      pedir("/api/incidentes/ativos"), pedir("/api/postes/ligados"),
+      pedir("/api/metricas/latencia"), pedir("/api/auditoria")
+    ]);
+    if (a) ativos = a;
+    if (l) ligados = l;
+    desenharAtivos();
+    atualizarFormulario();
+    if (aud) desenharRegisto(aud);
+    desenharRnf(lat);
+  }
+
+  // ---------- Arranque ----------
   fetch("/api/rede").then(r => r.json()).then(d => {
     rede = d;
-    $("tecnico").innerHTML = d.tecnicos.map(t => `<option value="${t.username}">${t.username} (${t.municipio})</option>`).join("");
-    $("linha").innerHTML = d.linhas.map(l => `<option value="${l.id}">${l.id} – ${l.nome}</option>`).join("");
+    $("tecnico").innerHTML = d.tecnicos.map(t => `<option value="${esc(t.username)}">${esc(t.username)} – ${esc(t.municipio)}</option>`).join("");
+    const guardado = localStorage.getItem("pmpu.tecnico");
+    if (guardado && d.tecnicos.some(t => t.username === guardado)) $("tecnico").value = guardado;
+
+    desenharTipos();
+    $("tecnico").addEventListener("change", mudarSessao);
+    $("linhas").addEventListener("change", atualizarFormulario);
+    $("tipos").addEventListener("change", atualizarFormulario);
+    $("atraso").addEventListener("input", atualizarFormulario);
+    $("descricao").addEventListener("input", atualizarFormulario);
     $("registar").addEventListener("click", registar);
+    $("ativos").addEventListener("click", e => {
+      const id = e.target.closest("[data-encerrar]")?.dataset.encerrar;
+      if (id) encerrar(id);
+    });
+
+    mudarSessao();
     atualizar();
     setInterval(atualizar, 2000);
+  }).catch(() => {
+    document.querySelector("main").innerHTML = `<section style="grid-column:1/-1">Não foi possível carregar a rede (GET /api/rede). A aplicação está a correr?</section>`;
   });
 </script>
 </body>
