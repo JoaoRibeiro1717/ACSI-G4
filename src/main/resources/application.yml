@@ -33,6 +33,10 @@ pmpu:
     estrategia: simulada
     # 15000 ms por defeito (cumpre RNF03); ajustar para 3000 ms em modo demo
     intervalo-ms: 15000
+  demo:
+    # IP deste PC na rede da demo, usado nos QR code dos postes. Vazio = detetar sozinho.
+    # Só é preciso preencher se o QR mostrar o IP errado (ex.: endereco: 192.168.43.10).
+    endereco: ""
 
 logging:
   level:

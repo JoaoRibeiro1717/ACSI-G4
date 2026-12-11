@@ -68,12 +68,14 @@ package "Painel Digital e Heartbeat {O3.2.2.i}" {
     + ligados() : Map<String, Integer>
     + avisosPorPoste() : Map<String, List<AvisoPoste>>
     + latencia() : Map
+    + endereco() : Map
     + heartbeat()
   }
   note right of PosteController
     GET /api/postes/{posteId}/stream (SSE)
     GET /api/postes/ligados · /api/postes/avisos
     GET /api/metricas/latencia
+    GET /api/postes/endereco (IP para o QR code)
     heartbeat: @Scheduled de 10 em 10 s
   end note
 
@@ -86,7 +88,14 @@ package "Painel Digital e Heartbeat {O3.2.2.i}" {
     + proximas(servico)
     + afetada(servico, hora)
     + desenhar()
+    + ativarSom()
+    + anunciar(aviso)
   }
+
+  class "qr.html" as Qr <<página web>> {
+    + desenhar()
+  }
+  note bottom of Qr : autocolantes com QR code por poste:\nse o ecrã avariar, o passageiro abre\no poste.html no telemóvel
 }
 
 class AvisoPoste <<record>> {
@@ -104,5 +113,6 @@ PosteController ..> EcraPoste : cria e regista
 PosteController --> CentralAvisos
 PosteController --> GeradorAvisos : estado ao ligar
 Ecra ..> PosteController : EventSource (SSE)
+Qr ..> PosteController : endereco
 ObservadorAvisos ..> AvisoPoste
 @enduml

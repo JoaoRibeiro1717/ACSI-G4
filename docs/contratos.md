@@ -502,7 +502,10 @@ Ecrãs a abrir (um por PC), todos na **linha L1** ou perto dela, para se ver o "
 | 3 | `POSTE-GMR-02` (Azurém) | depois do local → muda |
 | 4 | `POSTE-BCL-01` (Barcelos – Centro) | outra linha → não muda |
 
+0. **Preparação:** `scripts/limpar-demo.ps1` (demo a zeros) e, em cada poste, carregar em "Ativar som".
 1. **Estado inicial:** cada ecrã mostra as próximas passagens (linha, destino, hora prevista) da sua paragem.
+   Quando chega um aviso, o poste toca um sinal, lê o aviso em voz alta e anima as passagens afetadas
+   (hora riscada → nova hora); ao encerrar, as passagens que voltam ao normal piscam a verde.
 2. **Atraso numa viagem:** `tecnico.braga` escolhe L1 → "→ Guimarães – Toural" → Atraso → Caldas das Taipas →
    "Uma viagem" (a próxima a passar em Taipas, autocarro AA-11-BG) → 15 min. A pré-visualização mostra Central e
    Gualtar sem alteração e, em Taipas, Azurém e Toural, **só a passagem dessa viagem** com `hora → hora+15`.
@@ -514,6 +517,10 @@ Ecrãs a abrir (um por PC), todos na **linha L1** ou perto dela, para se ver o "
    aparece "Acesso negado" no registo de atividade. (`tecnico.barcelos` pode alterar a L2, L3 e L4.)
 5. **Falha:** desligar o Wi-Fi do PC de Azurém, registar um novo imprevisto na L1 → Taipas atualiza;
    Azurém recebe o aviso (recalculado) quando volta a ligar.
+   **Poste avariado + QR code:** com o Wi-Fi de Azurém ainda desligado, o professor lê com o telemóvel o QR colado
+   nesse PC (autocolante impresso a partir de `qr.html`) e passa a ver o poste de Azurém no telemóvel.
+   Registar outro imprevisto → o telemóvel recebe o aviso ao mesmo tempo que os outros ecrãs (RNF11: a avaria do
+   ecrã não deixa os passageiros sem informação).
 6. **Fim automático:** registar um período curto (início agora, fim daqui a 2 min) → quando o período acaba, o imprevisto
    encerra-se sozinho (registo: "encerrado automaticamente (fim do período)") e os ecrãs voltam ao normal.
 7. **Fim manual:** encerrar os restantes imprevistos → os ecrãs voltam ao horário normal.

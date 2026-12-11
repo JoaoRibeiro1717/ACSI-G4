@@ -4,8 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Painel do Técnico Municipal – PMPU</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<!-- Leaflet 1.9.4 guardado no projeto (vendor/): a demo funciona mesmo sem internet no hotspot -->
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<script src="vendor/leaflet/leaflet.js"></script>
 <style>
   :root {
     --fundo: #f3f5f8; --cartao: #fff; --texto: #18222f; --suave: #5b6878; --linha: #e3e8ee;
@@ -202,7 +203,12 @@
   .leg-bola.atrasado { background: #d97706; }
   .leg-bola.suprimido { background: var(--vermelho); }
 
+  .link-qr { margin-left: auto; font-size: .8rem; font-weight: 500; }
   .mapa-caixa { width: 100%; height: 390px; border-radius: 8px; border: 1px solid var(--linha); background: #eef2f6; z-index: 1; }
+  /* Sem internet: sem o mapa de fundo do OpenStreetMap, ficam as linhas, as paragens e os autocarros */
+  .mapa-caixa.sem-fundo { background: #f4f6f9; background-image: linear-gradient(#e3e8ef 1px, transparent 1px), linear-gradient(90deg, #e3e8ef 1px, transparent 1px); background-size: 40px 40px; }
+  .etiqueta-cidade { background: none; border: 0; box-shadow: none; color: #5b6b86; font: 600 12px/1 system-ui, sans-serif; text-transform: uppercase; letter-spacing: 1px; }
+  .etiqueta-cidade::before { display: none; }
   .mapa-offline { display: grid; place-items: center; height: 100%; padding: 20px; text-align: center; color: var(--suave); font-size: .9rem; }
 
   .bus-pin { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 34px; height: 22px; padding: 0 6px; border-radius: 11px; color: #fff; font: 700 11px/1 system-ui, sans-serif; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); white-space: nowrap; }
@@ -358,7 +364,8 @@
     </section>
 
     <section>
-      <h2>Paragens <span class="contador" id="n-ligados"></span></h2>
+      <h2>Paragens <span class="contador" id="n-ligados"></span>
+        <a class="link-qr" href="qr.html" target="_blank" title="Autocolantes com QR code para imprimir">QR code para imprimir</a></h2>
       <div class="lista paragens" id="paragens"></div>
     </section>
 
@@ -769,7 +776,7 @@
       return `<div class="cartao paragem ${realce.has(p.id) ? "realce" : ""}">
         <div class="cab"><h3>${esc(p.nome)}</h3>
           <span class="estado ${n > 0 ? "on" : "off"}">${n > 0 ? (n > 1 ? `${n} ecrãs` : "ligado") : "desligado"}</span></div>
-        <div class="meta">linhas ${esc(linhas.join(", "))} · <a href="poste.html?id=${encodeURIComponent(p.id)}" target="_blank">abrir ecrã</a></div>
+        <div class="meta">linhas ${esc(linhas.join(", "))} · <a href="poste.html?id=${encodeURIComponent(p.id)}" target="_blank">abrir ecrã</a> · <a href="qr.html?id=${encodeURIComponent(p.id)}" target="_blank" title="QR code para abrir este poste no telemóvel">QR</a></div>
         ${avisos || `<div class="normal">Horário normal.</div>`}
       </div>`;
     }).join("");
@@ -933,7 +940,7 @@
       <div class="p-meta">${esc(p.municipio)} · ${esc(p.id)}</div>
       <div class="p-meta">Linhas: <b>${esc(linhas.join(", "))}</b> · ${estadoHtml}</div>
       ${avisosHtml}
-      <div class="p-meta" style="margin-top:6px"><a href="poste.html?id=${encodeURIComponent(p.id)}" target="_blank">Abrir ecrã do poste ↗</a></div>
+      <div class="p-meta" style="margin-top:6px"><a href="poste.html?id=${encodeURIComponent(p.id)}" target="_blank">Abrir ecrã do poste ↗</a> · <a href="qr.html?id=${encodeURIComponent(p.id)}" target="_blank">QR code</a></div>
     </div>`;
   }
 
@@ -1078,10 +1085,33 @@
 
     const postesPorId = new Map(rede.postes.map(p => [p.id, p]));
     mapaLeaflet = L.map("mapa-rede", { zoomControl: true }).setView([41.54, -8.52], 10);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    const fundo = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 18,
       attribution: "&copy; OpenStreetMap"
     }).addTo(mapaLeaflet);
+    // Sem internet os mosaicos do OpenStreetMap falham: tira-se o fundo e o mapa fica com as linhas,
+    // as paragens, os nomes das cidades e os autocarros sobre uma grelha neutra.
+    let mosaicosOk = 0, mosaicosFalhados = 0;
+    fundo.on("tileload", () => { mosaicosOk++; });
+    fundo.on("tileerror", () => {
+      if (++mosaicosFalhados >= 3 && mosaicosOk === 0 && mapaLeaflet.hasLayer(fundo)) {
+        mapaLeaflet.removeLayer(fundo);
+        $("mapa-rede").classList.add("sem-fundo");
+        mapaLeaflet.attributionControl.addAttribution("Sem internet: mapa sem fundo");
+      }
+    });
+    // Nomes das cidades (centro das paragens de cada município), úteis sobretudo sem o fundo
+    const porMunicipio = new Map();
+    for (const p of rede.postes) {
+      if (p.latitude == null || p.longitude == null) continue;
+      const a = porMunicipio.get(p.municipio) || { lat: 0, lon: 0, n: 0 };
+      a.lat += p.latitude; a.lon += p.longitude; a.n++;
+      porMunicipio.set(p.municipio, a);
+    }
+    porMunicipio.forEach((a, nome) => {
+      L.tooltip({ permanent: true, direction: "center", className: "etiqueta-cidade", interactive: false })
+        .setLatLng([a.lat / a.n, a.lon / a.n]).setContent(esc(nome)).addTo(mapaLeaflet);
+    });
 
     // Traçado das 6 linhas
     for (const l of rede.linhas) {

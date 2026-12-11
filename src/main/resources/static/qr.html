@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR code dos postes – PMPU</title>
+<!--
+  Autocolantes com QR code para colar em cada poste. Se o ecrã do poste avariar, o passageiro lê o código
+  com o telemóvel e vê as mesmas próximas passagens e avisos em tempo real (poste.html no telemóvel).
+  O QR guarda o endereço deste servidor na rede da demo (IP do hotspot), por isso é gerado aqui, com a
+  aplicação a correr. Sem parâmetros: todas as paragens (para imprimir). Com ?id=POSTE-...: só essa, em grande.
+-->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; color: #13294b; background: #eef1f6; }
+  .barra { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 20px; background: #13294b; color: #fff; }
+  .barra h1 { font-size: 1.05rem; margin: 0 auto 0 0; font-weight: 600; }
+  .barra select, .barra button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 0; }
+  .barra button { background: #ffb000; color: #13294b; font-weight: 600; cursor: pointer; }
+  .barra .aviso { font-size: .85rem; color: #ffd27a; width: 100%; }
+  .grelha { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; padding: 20px; }
+  .autocolante { background: #fff; border: 2px dashed #9aa7bd; border-radius: 14px; padding: 16px; text-align: center; break-inside: avoid; }
+  .autocolante .marca { font-size: .78rem; letter-spacing: 2px; text-transform: uppercase; color: #5b6b86; }
+  .autocolante h2 { font-size: 1.15rem; margin: 6px 0 2px; }
+  .autocolante .meta { font-size: .8rem; color: #5b6b86; }
+  .autocolante .qr svg { width: 200px; height: 200px; margin: 10px auto 6px; display: block; }
+  .autocolante .texto { font-size: .9rem; font-weight: 600; }
+  .autocolante .url { font-size: .68rem; color: #5b6b86; word-break: break-all; margin-top: 6px; }
+  body.unico .grelha { grid-template-columns: 1fr; max-width: 520px; margin: 0 auto; }
+  body.unico .autocolante .qr svg { width: 340px; height: 340px; }
+  body.unico .autocolante h2 { font-size: 1.6rem; }
+  .erro { padding: 40px; font-size: 1.1rem; }
+  @media print {
+    body { background: #fff; }
+    .barra { display: none; }
+    .grelha { grid-template-columns: repeat(3, 1fr); padding: 0; gap: 10mm; }
+  }
+</style>
+</head>
+<body>
+<div class="barra">
+  <h1>PMPU · QR code dos postes</h1>
+  <label>Endereço do servidor <select id="endereco"></select></label>
+  <button id="imprimir" type="button">Imprimir</button>
+  <div class="aviso" id="aviso"></div>
+</div>
+<div class="grelha" id="grelha"></div>
+
+<script src="vendor/qrcode/qrcode.js"></script>
+<script>
+  const so = new URLSearchParams(location.search).get("id");
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  let postes = [];
+
+  function svgQr(texto) {
+    const qr = qrcode(0, "M");
+    qr.addData(texto);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 6, margin: 24, scalable: true }); // margem = 4 módulos (zona de silêncio)
+  }
+
+  function desenhar() {
+    const base = $("endereco").value;
+    $("grelha").innerHTML = postes.map(p => {
+      const url = `${base}/poste.html?id=${encodeURIComponent(p.id)}`;
+      return `<div class="autocolante">
+        <div class="marca">PMPU · Paragem</div>
+        <h2>${esc(p.nome)}</h2>
+        <div class="meta">${esc(p.municipio)} · ${esc(p.id)}</div>
+        <div class="qr">${svgQr(url)}</div>
+        <div class="texto">Ecrã avariado? Leia o código para ver as próximas passagens em tempo real.</div>
+        <div class="url">${esc(url)}</div>
+      </div>`;
+    }).join("");
+  }
+
+  async function enderecos() {
+    // Aberto por IP (ex.: noutro PC): esse endereço já funciona na rede, é o que o telemóvel deve usar
+    if (!local) return [location.origin];
+    const r = await fetch("/api/postes/endereco").then(x => x.json()).catch(() => ({ enderecos: [] }));
+    const porta = r.porta || location.port || 80;
+    return (r.enderecos || []).map(ip => `${location.protocol}//${ip}:${porta}`);
+  }
+
+  if (so) document.body.classList.add("unico");
+  $("imprimir").addEventListener("click", () => window.print());
+  $("endereco").addEventListener("change", desenhar);
+
+  Promise.all([fetch("/api/rede").then(r => r.json()), enderecos()]).then(([rede, lista]) => {
+    postes = so ? rede.postes.filter(p => p.id === so) : rede.postes;
+    if (postes.length === 0) throw new Error("Poste desconhecido: " + so);
+    if (lista.length === 0) {
+      lista = [location.origin];
+      $("aviso").textContent = "Não encontrei o IP deste PC na rede: o QR aponta para localhost e não funciona no telemóvel. " +
+        "Indique o IP em pmpu.demo.endereco (application.yml).";
+    } else if (local) {
+      $("aviso").textContent = "Confirme que o telemóvel está na mesma rede (hotspot) que este PC. " +
+        "Se este PC tiver várias redes, escolha o endereço do hotspot.";
+    }
+    $("endereco").innerHTML = lista.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join("");
+    desenhar();
+  }).catch(e => { $("grelha").innerHTML = `<div class="erro">${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>

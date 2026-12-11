@@ -60,6 +60,19 @@ docker compose up -d
 3. Em cada PC de paragem, abrir `http://<IP-do-servidor>:8080/poste.html?id=POSTE-BRG-02`
    (trocar o id: `POSTE-GMR-03`, `POSTE-GMR-02`, `POSTE-BCL-01`) e pôr o browser em ecrã inteiro (F11).
 4. No PC servidor, abrir o painel do técnico e seguir o guião em `docs/contratos.md` (secção 10).
+5. Em cada poste, carregar uma vez em **🔇 Ativar som** (rodapé): o browser só deixa tocar som depois de um clique.
+   A partir daí, cada aviso novo toca um sinal e é lido em voz alta. A voz é a do browser; no Windows,
+   para ter voz de Portugal, instalar a voz "Português (Portugal)" em Definições → Hora e idioma → Voz.
+6. **QR code dos postes:** com o PC servidor já ligado ao hotspot, abrir `http://localhost:8080/qr.html` e imprimir
+   os autocolantes (um por paragem). O QR guarda o IP do servidor nessa rede: se no dia o IP mudar, os autocolantes
+   deixam de funcionar. Nesse caso, mostrar o QR no ecrã (painel → Paragens → "QR") ou fixar o IP em
+   `pmpu.demo.endereco` (`application.yml`).
+7. **Pôr a demo a zeros** antes de apresentar (apaga os imprevistos e a auditoria dos ensaios; a rede fica):
+   parar a aplicação, correr `powershell -ExecutionPolicy Bypass -File scripts\limpar-demo.ps1`
+   (Mac/Linux: `sh scripts/limpar-demo.sh`) e voltar a arrancar a aplicação.
+
+O mapa do painel funciona sem internet: o Leaflet está no projeto (`static/vendor/`) e, se o mapa de fundo
+do OpenStreetMap não carregar, ficam as linhas, as paragens e os autocarros sobre um fundo neutro.
 
 ## Estrutura
 

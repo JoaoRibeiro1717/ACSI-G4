@@ -19,19 +19,49 @@
   td.hora, th.hora { text-align: right; width: 170px; }
   td.estado-col, th.estado-col { text-align: right; width: 300px; }
   tr.afetada td { background: #1a0d0c; }
-  s { opacity: .55; text-decoration-thickness: 3px; text-decoration-color: var(--alerta); }
   .nova { color: var(--alerta); font-weight: bold; }
   .sem { color: var(--alerta); font-weight: bold; text-transform: uppercase; }
   .ok { color: var(--ok); font-size: 1.3rem; }
   .vazio { padding: 40px 28px; opacity: .6; font-size: 1.4rem; }
   #avisos { margin-top: auto; }
-  .aviso { background: var(--alerta); color: #fff; font-size: 1.5rem; padding: 18px 28px; border-top: 2px solid #000; animation: piscar 1s ease-in-out 3; }
+  .aviso { background: var(--alerta); color: #fff; font-size: 1.5rem; padding: 18px 28px; border-top: 2px solid #000; }
   .aviso small { display: block; font-size: .9rem; opacity: .85; margin-top: 4px; }
-  @keyframes piscar { 50% { opacity: .35; } }
-  footer { display: flex; justify-content: space-between; padding: 8px 28px; font-size: .9rem; opacity: .8; border-top: 1px solid var(--linha); }
+  footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 28px; font-size: .9rem; opacity: .8; border-top: 1px solid var(--linha); }
   .estado::before { content: "●"; margin-right: 6px; }
   .ligado { color: var(--ok); } .desligado { color: var(--alerta); }
   #erro { padding: 40px; font-size: 1.5rem; }
+  #som { font: inherit; color: var(--ambar); background: none; border: 1px solid #3a3a3a; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  #som.ativo { color: var(--ok); border-color: #1f4d2b; }
+
+  /* Hora prevista riscada: o traço desenha-se da esquerda para a direita quando o aviso chega */
+  .riscada { position: relative; opacity: .55; }
+  .riscada::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 3px; background: var(--alerta); }
+  tr.anim .riscada { animation: esbater .6s ease-out .2s both; }
+  tr.anim .riscada::after { animation: riscar .6s ease-out .2s both; transform-origin: left; }
+  tr.anim .nova, tr.anim .sem { display: inline-block; animation: aparecer .5s ease-out .8s both; }
+  tr.anim td { animation: realcar 1.2s ease-in-out 3; }
+  tr.anim-normal td { animation: realcar-ok 1.2s ease-in-out 2; }
+  .aviso.anim { animation: entrar .5s ease-out, piscar 1s ease-in-out .5s 3; }
+  @keyframes riscar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes esbater { from { opacity: 1; } to { opacity: .55; } }
+  @keyframes aparecer { 0% { opacity: 0; transform: scale(.6); } 70% { transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
+  @keyframes realcar { 50% { background: #5c1410; } }
+  @keyframes realcar-ok { 50% { background: #10331b; } }
+  @keyframes entrar { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes piscar { 50% { opacity: .35; } }
+
+  /* Telemóvel (QR code no poste): o mesmo ecrã, mais compacto */
+  @media (max-width: 640px) {
+    header { padding: 12px 14px; }
+    #nome { font-size: 1.3rem; } #relogio { font-size: 1.3rem; }
+    table { font-size: 1rem; }
+    th, td { padding: 10px 8px; }
+    th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-child { padding-right: 14px; }
+    td.linha { width: 44px; } td.hora, th.hora { width: auto; } td.estado-col, th.estado-col { width: auto; }
+    .ok { font-size: .85rem; }
+    .aviso { font-size: 1rem; padding: 12px 14px; }
+    footer { flex-wrap: wrap; padding: 8px 14px; font-size: .78rem; }
+  }
 </style>
 </head>
 <body>
@@ -49,6 +79,7 @@
 
 <footer>
   <span id="estado" class="estado desligado">A ligar…</span>
+  <button id="som" type="button" title="O browser só deixa tocar som depois de um clique">🔇 Ativar som</button>
   <span id="ultimo"></span>
 </footer>
 
@@ -56,12 +87,16 @@
   const posteId = new URLSearchParams(location.search).get("id") || "POSTE-BRG-01";
   const LINHAS_NO_ECRA = 8;      // quantas passagens mostrar
   const POR_SERVICO = 3;         // no máximo 3 de cada linha/sentido
+  const DURACAO_ANIMACAO = 6000; // ms em que um aviso acabado de chegar fica animado
   let servicos = [];             // [{linhaId, nome, sentido, destino, horas: ["HH:mm", ...]}]
   const avisos = new Map();      // incidenteId -> aviso ativo
   const vistos = new Set();      // avisoId já tratados (ignora repetidos)
+  // Passagens a animar (o aviso que acabou de chegar): chaves "linha|sentido|hora" até ao instante "ate"
+  let destaque = { chaves: new Set(), normal: false, incidenteId: null, ate: 0 };
 
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const paraMin = hhmm => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
+  const chave = (linhaId, sentido, hora) => `${linhaId}|${sentido}|${hora}`;
 
   /**
    * Esta passagem (linha, sentido, hora prevista) está afetada? Só se vier na lista "passagens" de um aviso ativo:
@@ -96,6 +131,7 @@
   function desenhar() {
     const agora = new Date();
     const agoraMin = agora.getHours() * 60 + agora.getMinutes();
+    const animar = Date.now() < destaque.ate;
     document.getElementById("relogio").textContent = agora.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
 
     const linhas = servicos.flatMap(s => proximas(s, agoraMin).map(p => ({ s, ...p })))
@@ -106,18 +142,19 @@
       : linhas.map(({ s, a, h }) => {
           let prevista = h, estado = `<span class="ok">A horas</span>`, classe = "";
           if (a?.semServico) {
-            prevista = `<s>${h}</s>`; estado = `<span class="sem">Sem serviço</span>`; classe = "afetada";
+            prevista = `<span class="riscada">${h}</span>`; estado = `<span class="sem">Sem serviço</span>`; classe = "afetada";
           } else if (a?.atraso > 0) {
-            prevista = `<s>${h}</s>`; estado = `<span class="nova">${a.nova}</span> <small>(+${a.atraso} min)</small>`; classe = "afetada";
+            prevista = `<span class="riscada">${h}</span>`; estado = `<span class="nova">${a.nova}</span> <small>(+${a.atraso} min)</small>`; classe = "afetada";
           } else if (a?.aviso) {
             estado = `<span class="nova">Ver aviso</span>`; classe = "afetada";
           }
+          if (animar && destaque.chaves.has(chave(s.linhaId, s.sentido, h))) classe += destaque.normal ? " anim-normal" : " anim";
           return `<tr class="${classe}"><td class="linha">${esc(s.linhaId)}</td><td>${esc(s.destino)}</td>
             <td class="hora">${prevista}</td><td class="estado-col">${estado}</td></tr>`;
         }).join("");
 
     document.getElementById("avisos").innerHTML = [...avisos.values()].map(v =>
-      `<div class="aviso">⚠ ${esc(v.mensagem)}<small>${esc(v.incidenteId)}</small></div>`).join("");
+      `<div class="aviso ${animar && !destaque.normal && v.incidenteId === destaque.incidenteId ? "anim" : ""}">⚠ ${esc(v.mensagem)}<small>${esc(v.incidenteId)}</small></div>`).join("");
   }
 
   function tratar(aviso) {
@@ -125,12 +162,93 @@
     vistos.add(aviso.avisoId);
     const atual = avisos.get(aviso.incidenteId);
     if (atual && aviso.criadoEm < atual.criadoEm) return;   // chegou atrasado / fora de ordem: ignora
-    if (aviso.acao === "ENCERRADO") avisos.delete(aviso.incidenteId);
+    const encerrado = aviso.acao === "ENCERRADO";
+    // Ao encerrar, as passagens que estavam afetadas voltam ao normal: são essas que se realçam (a verde)
+    const passagens = encerrado ? (atual?.passagens || []) : (aviso.passagens || []);
+    destaque = {
+      chaves: new Set(passagens.map(p => chave(aviso.linhaId, aviso.sentido, p.horaPrevista))),
+      normal: encerrado, incidenteId: aviso.incidenteId, ate: Date.now() + DURACAO_ANIMACAO
+    };
+    if (encerrado) avisos.delete(aviso.incidenteId);
     else avisos.set(aviso.incidenteId, aviso);
     document.getElementById("ultimo").textContent =
-      `Último aviso: ${aviso.incidenteId} (${aviso.acao === "ENCERRADO" ? "encerrado" : "novo"}) às ${new Date().toLocaleTimeString("pt-PT")}`;
+      `Último aviso: ${aviso.incidenteId} (${encerrado ? "encerrado" : "novo"}) às ${new Date().toLocaleTimeString("pt-PT")}`;
     desenhar();
+    setTimeout(desenhar, DURACAO_ANIMACAO + 100); // tira as classes de animação
+    anunciar(aviso);
   }
+
+  // ---------- Som e voz (anúncio do aviso, como nas estações) ----------
+  // O browser só deixa tocar som depois de um clique na página: o botão "Ativar som" serve para isso.
+  let audio = null;
+  let somAtivo = false;
+
+  function ativarSom() {
+    if (somAtivo) { somAtivo = false; atualizarBotaoSom(); return; }
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+    somAtivo = true;
+    atualizarBotaoSom();
+    if ("speechSynthesis" in window) speechSynthesis.getVoices(); // começa a carregar as vozes
+    tocarSinal();
+  }
+
+  function atualizarBotaoSom() {
+    const b = document.getElementById("som");
+    b.textContent = somAtivo ? "🔊 Som ligado" : "🔇 Ativar som";
+    b.className = somAtivo ? "ativo" : "";
+  }
+
+  /** "Ding-dong" de três notas, gerado no browser (não precisa de ficheiros de áudio). */
+  function tocarSinal() {
+    if (!somAtivo || !audio) return 0;
+    const notas = [659.25, 523.25, 392.0]; // Mi, Dó, Sol
+    notas.forEach((f, i) => {
+      const t = audio.currentTime + i * 0.45;
+      const osc = audio.createOscillator(), vol = audio.createGain();
+      osc.type = "sine";
+      osc.frequency.value = f;
+      vol.gain.setValueAtTime(0.0001, t);
+      vol.gain.exponentialRampToValueAtTime(0.35, t + 0.03);
+      vol.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+      osc.connect(vol).connect(audio.destination);
+      osc.start(t);
+      osc.stop(t + 0.95);
+    });
+    return notas.length * 450 + 500;
+  }
+
+  /** Texto do aviso adaptado para ser lido em voz alta. */
+  function textoFalado(aviso) {
+    return "Atenção. " + String(aviso.mensagem || "")
+      .replace(/\bLinha L(\d+)/g, "Linha $1")
+      .replace(/\bL(\d+)\b/g, "linha $1")
+      .replace(/\s*→\s*/g, ", sentido ")
+      .replace(/\s*–\s*/g, ", ")
+      .replace(/\+(\d+) min\b/g, "mais $1 minutos")
+      .replace(/(\d+) min\b/g, "$1 minutos");
+  }
+
+  function vozPortuguesa() {
+    const vozes = speechSynthesis.getVoices();
+    return vozes.find(v => v.lang === "pt-PT") || vozes.find(v => /^pt/i.test(v.lang)) || null;
+  }
+
+  function anunciar(aviso) {
+    if (!somAtivo) return;
+    const espera = tocarSinal();
+    if (!("speechSynthesis" in window)) return;
+    setTimeout(() => {
+      const fala = new SpeechSynthesisUtterance(textoFalado(aviso));
+      fala.lang = "pt-PT";
+      const voz = vozPortuguesa();
+      if (voz) fala.voice = voz;
+      fala.rate = 0.95;
+      speechSynthesis.speak(fala);
+    }, espera);
+  }
+
+  document.getElementById("som").addEventListener("click", ativarSom);
 
   function ligar() {
     const fonte = new EventSource(`/api/postes/${encodeURIComponent(posteId)}/stream`);
