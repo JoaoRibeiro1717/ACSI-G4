@@ -1,19 +1,19 @@
 {
   "_comentario": "Rede de demonstração. Só é usada para encher as tabelas vazias no primeiro arranque (CarregadorRede). O sentido VOLTA é o percurso ao contrário. Partidas de 30 em 30 min, todo o dia, para a demo funcionar a qualquer hora. Operadores e matrículas são fictícios.",
   "postes": [
-    { "id": "POSTE-VCT-01", "nome": "Viana – Estação", "municipio": "Viana do Castelo" },
-    { "id": "POSTE-VCT-02", "nome": "Viana – Darque", "municipio": "Viana do Castelo" },
-    { "id": "POSTE-BCL-01", "nome": "Barcelos – Centro", "municipio": "Barcelos" },
-    { "id": "POSTE-BCL-02", "nome": "Barcelos – Barcelinhos", "municipio": "Barcelos" },
-    { "id": "POSTE-BRG-01", "nome": "Braga – Central", "municipio": "Braga" },
-    { "id": "POSTE-BRG-02", "nome": "Braga – Gualtar", "municipio": "Braga" },
-    { "id": "POSTE-BRG-03", "nome": "Braga – Real", "municipio": "Braga" },
-    { "id": "POSTE-BRG-04", "nome": "Braga – Ferreiros", "municipio": "Braga" },
-    { "id": "POSTE-GMR-01", "nome": "Guimarães – Toural", "municipio": "Guimarães" },
-    { "id": "POSTE-GMR-02", "nome": "Guimarães – Azurém", "municipio": "Guimarães" },
-    { "id": "POSTE-GMR-03", "nome": "Guimarães – Caldas das Taipas", "municipio": "Guimarães" },
-    { "id": "POSTE-VNF-01", "nome": "Famalicão – Estação", "municipio": "V. N. Famalicão" },
-    { "id": "POSTE-VNF-02", "nome": "Famalicão – Riba de Ave", "municipio": "V. N. Famalicão" }
+    { "id": "POSTE-VCT-01", "nome": "Viana – Estação", "municipio": "Viana do Castelo", "latitude": 41.6957, "longitude": -8.8310 },
+    { "id": "POSTE-VCT-02", "nome": "Viana – Darque", "municipio": "Viana do Castelo", "latitude": 41.6815, "longitude": -8.7955 },
+    { "id": "POSTE-BCL-01", "nome": "Barcelos – Centro", "municipio": "Barcelos", "latitude": 41.5318, "longitude": -8.6184 },
+    { "id": "POSTE-BCL-02", "nome": "Barcelos – Barcelinhos", "municipio": "Barcelos", "latitude": 41.5256, "longitude": -8.6223 },
+    { "id": "POSTE-BRG-01", "nome": "Braga – Central", "municipio": "Braga", "latitude": 41.5559, "longitude": -8.4265 },
+    { "id": "POSTE-BRG-02", "nome": "Braga – Gualtar", "municipio": "Braga", "latitude": 41.5608, "longitude": -8.3965 },
+    { "id": "POSTE-BRG-03", "nome": "Braga – Real", "municipio": "Braga", "latitude": 41.5565, "longitude": -8.4455 },
+    { "id": "POSTE-BRG-04", "nome": "Braga – Ferreiros", "municipio": "Braga", "latitude": 41.5382, "longitude": -8.4452 },
+    { "id": "POSTE-GMR-01", "nome": "Guimarães – Toural", "municipio": "Guimarães", "latitude": 41.4419, "longitude": -8.2957 },
+    { "id": "POSTE-GMR-02", "nome": "Guimarães – Azurém", "municipio": "Guimarães", "latitude": 41.4526, "longitude": -8.2896 },
+    { "id": "POSTE-GMR-03", "nome": "Guimarães – Caldas das Taipas", "municipio": "Guimarães", "latitude": 41.4883, "longitude": -8.3446 },
+    { "id": "POSTE-VNF-01", "nome": "Famalicão – Estação", "municipio": "V. N. Famalicão", "latitude": 41.4091, "longitude": -8.5194 },
+    { "id": "POSTE-VNF-02", "nome": "Famalicão – Riba de Ave", "municipio": "V. N. Famalicão", "latitude": 41.3905, "longitude": -8.3879 }
   ],
   "tecnicos": [
     { "username": "tecnico.viana", "municipio": "Viana do Castelo" },

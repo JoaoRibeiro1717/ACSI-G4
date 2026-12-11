@@ -26,8 +26,13 @@ pmpu:
   topicos:
     incidentes: pmpu.incidentes
     avisos: pmpu.postes.avisos
+    posicoes: pmpu.autocarros.posicoes
     auditoria: pmpu.auditoria
     erros: pmpu.erros
+  simulador:
+    estrategia: simulada
+    # 15000 ms por defeito (cumpre RNF03); ajustar para 3000 ms em modo demo
+    intervalo-ms: 15000
 
 logging:
   level:

@@ -1,0 +1,140 @@
+@startuml 08-p3-simulador-classes
+hide circle
+!pragma layout elk
+set separator none
+skinparam monochrome true
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 70
+' Componente do deployment: (P3) Simulador Sintético (Application Cluster)
+' Consome a rede {O2.1.1.d} e os imprevistos ativos {O3.2.1.d}; alimenta o mapa Leaflet integrado em {O3.2.1.i}
+title (P3) Simulador Sintético – cálculo de posições em tempo real\nDiagrama de classes (padrão Strategy)
+skinparam classAttributeIconSize 0
+hide empty members
+
+package "(P3) Simulador Sintético" {
+  class SimuladorService <<Context>> {
+    - relogio : Clock
+    - estrategia : CalculadorPosicaoStrategy
+    + calcularPosicoes() : List<PosicaoAutocarro>
+    + definirEstrategia(CalculadorPosicaoStrategy)
+    + estrategiaAtual() : CalculadorPosicaoStrategy
+  }
+  note top of SimuladorService
+    Seleciona a estratégia por configuração
+    (pmpu.simulador.estrategia = simulada | gpsReal)
+    e permite trocá-la em tempo de execução.
+  end note
+
+  interface CalculadorPosicaoStrategy <<interface>> <<Strategy>> {
+    + fonteCalculo() : String
+    + calcularPosicoes(Instant) : List<PosicaoAutocarro>
+  }
+
+  class PosicaoSimuladaStrategy <<ConcreteStrategy>> {
+    - rede : RedeService
+    - incidentes : IncidenteRepository
+    - zona : ZoneId
+    + fonteCalculo() : String = "SIMULADA"
+    + calcularPosicoes(Instant) : List<PosicaoAutocarro>
+    + calcularPosicoes(Instant, List<Incidente>) : List<PosicaoAutocarro>
+  }
+  note bottom of PosicaoSimuladaStrategy
+    Interpolação linear entre as paragens da linha
+    com base nas partidas da BD e nos imprevistos ativos.
+    Atraso desloca o tempo efetivo (decorrido - atraso).
+  end note
+
+  class PosicaoGpsRealStrategy <<ConcreteStrategy>> {
+    - ultimasLeituras : Map<String, PosicaoAutocarro>
+    + fonteCalculo() : String = "GPS_REAL"
+    + registarTelemetria(PosicaoAutocarro)
+    + calcularPosicoes(Instant) : List<PosicaoAutocarro>
+  }
+  note bottom of PosicaoGpsRealStrategy
+    Preparada para extensibilidade futura com
+    telemetria GPS real de unidades embarcadas (OBU).
+  end note
+
+  class PosicaoAutocarro <<record>> {
+    autocarroId : String
+    linhaId : String
+    sentido : Sentido
+    destino : String
+    partida : String
+    latitude : double
+    longitude : double
+    progresso : double
+    velocidadeKmh : double
+    proximaParagemId : String
+    proximaParagemNome : String
+    atrasoMinutos : int
+    estado : EstadoAutocarro
+    incidenteId : String
+    detalheEstado : String
+    fonteCalculo : String
+    timestamp : long
+  }
+
+  enum EstadoAutocarro <<enumeration>> {
+    NORMAL
+    ATRASADO
+    SUPRIMIDO
+  }
+
+  class CachePosicoes {
+    - posicoes : ConcurrentHashMap<String, PosicaoAutocarro>
+    - clientes : CopyOnWriteArrayList<SseEmitter>
+    + atualizar(PosicaoAutocarro)
+    + todas() : List<PosicaoAutocarro>
+    + ligar() : SseEmitter
+    + heartbeat()
+  }
+
+  class SimuladorController <<RestController>> {
+    - cache : CachePosicoes
+    + posicoes() : List<PosicaoAutocarro>
+    + stream() : SseEmitter
+    + heartbeat()
+  }
+  note right of SimuladorController
+    GET /api/simulador/posicoes
+    GET /api/simulador/stream (SSE)
+    heartbeat: @Scheduled de 10 em 10 s
+  end note
+}
+
+class SimuladorRoutes <<Apache Camel (DC01)>> {
+  S1-timer-simulador / S1-publicar-posicoes
+  S2-consumir-posicoes
+  S3-reagir-incidente
+}
+
+class RedeService <<rede {O2.1.1.d}>> {
+  + autocarros() : List<Autocarro>
+  + percurso(linhaId, Sentido) : List<LinhaParagem>
+  + partidas(linhaId, Sentido) : List<LocalTime>
+  + poste(posteId) : Optional<Poste>
+}
+
+interface IncidenteRepository <<interface>> <<{O3.2.1.d}>> {
+  + findByAtivoTrueOrderByCriadoEmAsc() : List<Incidente>
+}
+
+class "painel.html (Mapa Leaflet)" as Painel <<{O3.2.1.i}>> {
+}
+
+SimuladorService o--> CalculadorPosicaoStrategy : delega
+PosicaoSimuladaStrategy ..|> CalculadorPosicaoStrategy
+PosicaoGpsRealStrategy ..|> CalculadorPosicaoStrategy
+PosicaoSimuladaStrategy --> RedeService
+PosicaoSimuladaStrategy --> IncidenteRepository
+CalculadorPosicaoStrategy ..> PosicaoAutocarro
+PosicaoAutocarro --> EstadoAutocarro
+SimuladorRoutes --> SimuladorService : S1 calcula
+SimuladorRoutes --> CachePosicoes : S2 atualiza
+SimuladorController --> CachePosicoes
+CachePosicoes o-- "0..*" PosicaoAutocarro
+Painel ..> SimuladorController : GET / EventSource (SSE)
+@enduml

@@ -23,7 +23,9 @@ Os títulos e os participantes usam os nomes dos objetos 4SRS do M2.
 | [05-topicos-sequencia](05-topicos-sequencia.png) | Tópicos de Eventos (DC02) | Quem publica e quem consome cada tópico, com as chaves de partição e os grupos de consumidores. |
 | [06-poste-classes](06-poste-classes.png) | Painel Digital e Heartbeat {O3.2.2.i} | O padrão Observer (Subject `CentralAvisos`, Observer `ObservadorAvisos`, ConcreteObservers `EcraPoste` e `MedidorLatencia`), o `PosteController` e a página do poste. |
 | [06-poste-sequencia](06-poste-sequencia.png) | Painel Digital e Heartbeat {O3.2.2.i} | O poste liga-se, recebe o estado e os avisos, perde a ligação (heartbeat) e recupera tudo ao religar. |
-| [07-modelo-dados](07-modelo-dados.png) | PostGIS «Base Geoespacial» (PostgreSQL) | As 8 tabelas e as relações entre elas, agrupadas pelos objetos de dados do 4SRS. |
+| [07-modelo-dados](07-modelo-dados.png) | PostGIS «Base Geoespacial» (PostgreSQL) | As 8 tabelas e as relações entre elas, agrupadas pelos objetos de dados do 4SRS (inclui coordenadas `latitude`/`longitude` nos postes). |
+| [08-p3-simulador-classes](08-p3-simulador-classes.png) | (P3) Simulador Sintético | O padrão Strategy (`SimuladorService` como Context, `CalculadorPosicaoStrategy`, `PosicaoSimuladaStrategy` e `PosicaoGpsRealStrategy`), a mensagem `PosicaoAutocarro`, a `CachePosicoes` e o `SimuladorController`. |
+| [08-p3-simulador-sequencia](08-p3-simulador-sequencia.png) | (P3) Simulador Sintético | Ligação do mapa Leaflet via SSE, ciclo periódico de simulação (timer → S1 → Kafka `pmpu.autocarros.posicoes` → S2 → SSE) e reação imediata a imprevistos (S3). |
 
 ## Estilo
 

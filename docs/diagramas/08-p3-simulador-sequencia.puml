@@ -1,0 +1,62 @@
+@startuml 08-p3-simulador-sequencia
+set separator none
+skinparam monochrome true
+skinparam shadowing false
+' Componente do deployment: (P3) Simulador Sintético
+' Seta cheia (->) = mensagem síncrona · seta aberta (->>) = mensagem assíncrona · tracejado (-->) = resposta
+title (P3) Simulador Sintético – ciclo de simulação e reação a imprevistos\nDiagrama de sequência
+skinparam responseMessageBelowArrow true
+autonumber
+
+participant "Painel Técnico\n(painel.html · Leaflet)\n{O3.2.1.i}" as UI
+participant "SimuladorController" as SC
+box "(P3) Simulador Sintético"
+  participant "CachePosicoes" as CP
+  participant "SimuladorService\n<<Context>>" as SS
+  participant "PosicaoSimuladaStrategy\n<<ConcreteStrategy>>" as PS
+end box
+database "PostgreSQL\n{O2.1.1.d} + {O3.2.1.d}" as DB
+participant "SimuladorRoutes\n(Apache Camel DC01)" as CR
+queue "Kafka (DC02)\npmpu.autocarros.posicoes\n(chave=autocarroId)" as KP
+queue "Kafka (DC02)\npmpu.incidentes" as KI
+
+== 1. Ligação do mapa em tempo real ==
+UI -> SC : GET /api/simulador/posicoes
+SC -> CP : todas()
+CP --> UI : List<PosicaoAutocarro>
+UI -> SC : GET /api/simulador/stream (EventSource)
+SC -> CP : ligar()
+CP ->> UI : SSE "estado" (posições em cache)
+
+== 2. Ciclo periódico de simulação (15 s por defeito / 3 s modo demo) ==
+CR -> SS : S1: calcularPosicoes()
+SS -> PS : calcularPosicoes(agora)
+PS -> DB : ler frota, percursos, partidas e coordenadas dos postes
+DB --> PS : rede {O2.1.1.d}
+PS -> DB : findByAtivoTrueOrderByCriadoEmAsc()
+DB --> PS : List<Incidente> {O3.2.1.d}
+PS -> PS : interpolação linear entre paragens\n(com impacto de atrasos/cortes ativos)
+PS --> SS : List<PosicaoAutocarro>
+SS --> CR : List<PosicaoAutocarro>
+
+loop Splitter: para cada PosicaoAutocarro
+  CR ->> KP : publica JSON (chave = autocarroId)
+end
+
+KP ->> CR : S2 consome (grupo pmpu-simulador-mapa)
+CR -> CP : atualizar(PosicaoAutocarro)
+CP -> CP : guarda na ConcurrentHashMap
+CP ->> UI : SSE "posicao" (PosicaoAutocarro)
+UI -> UI : move marcador no mapa Leaflet\ne atualiza cor/popup
+
+== 3. Reação imediata quando um técnico regista/encerra um imprevisto ==
+KI ->> CR : S3 consome EventoIncidente (grupo pmpu-simulador-incidentes)
+CR -> SS : S1: calcularPosicoes()
+SS -> PS : recalcula posições com o novo imprevisto ativo
+PS --> CR : List<PosicaoAutocarro> (estado = ATRASADO ou SUPRIMIDO)
+CR ->> KP : publica posições atualizadas
+KP ->> CR : S2 consome
+CR -> CP : atualizar(PosicaoAutocarro)
+CP ->> UI : SSE "posicao"
+UI -> UI : marcador muda de verde para amarelo/vermelho\ne mostra detalhe do imprevisto no popup
+@enduml

@@ -105,6 +105,14 @@ public class RedeService {
         return matricula == null ? Optional.empty() : autocarros.findById(matricula);
     }
 
+    public List<Autocarro> autocarros() {
+        return autocarros.findAll().stream().sorted(Comparator.comparing(Autocarro::getMatricula)).toList();
+    }
+
+    public List<Linha> linhas() {
+        return linhas.findAll().stream().sorted(Comparator.comparing(Linha::getId)).toList();
+    }
+
     // ---------- Vistas para a API ----------
 
     public Rede.Dados dados() {

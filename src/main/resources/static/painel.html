@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Painel do Técnico Municipal – PMPU</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <style>
   :root {
     --fundo: #f3f5f8; --cartao: #fff; --texto: #18222f; --suave: #5b6878; --linha: #e3e8ee;
@@ -169,6 +171,62 @@
   .rnf b { color: var(--texto); font-weight: 600; }
   .rnf .cumpre { color: var(--verde); }
   .rnf .falha { color: var(--vermelho); }
+
+  /* Secção do Simulador P3 (Mapa Leaflet em tempo real + Frota) */
+  .sse-badge { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: .76rem; font-weight: 500; color: var(--suave); }
+  .sse-badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #c3ccd6; }
+  .sse-badge.on { color: var(--verde); }
+  .sse-badge.on::before { background: var(--verde); }
+  .sse-badge.off { color: var(--ambar); }
+  .sse-badge.off::before { background: var(--ambar); }
+
+  .abas-lista { display: flex; gap: 4px; border-bottom: 1px solid var(--linha); margin-bottom: 12px; overflow-x: auto; }
+  .abas-lista button[role="tab"] { position: relative; flex: none; border: 0; background: transparent; padding: 8px 14px; font-size: .88rem; font-weight: 600; color: var(--suave); cursor: pointer; }
+  .abas-lista button[role="tab"]:hover { color: var(--texto); }
+  .abas-lista button[role="tab"]:focus-visible { outline: 2px solid var(--azul); outline-offset: -2px; border-radius: 4px; }
+  .abas-lista button[role="tab"][aria-selected="true"] { color: var(--azul); }
+  .abas-lista button[role="tab"][aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 0; border-block-end: 3px solid var(--azul); }
+  .aba-conteudo { display: block; }
+
+  .mapa-barra { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .filtros-linha { display: flex; gap: 5px; flex-wrap: wrap; }
+  .filtro-btn { border: 1px solid var(--linha); background: #fff; border-radius: 14px; padding: 3px 10px; font-size: .78rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+  .filtro-btn:hover { background: var(--fundo); }
+  .filtro-btn.ativo { border-color: var(--azul); background: var(--azul-claro); color: var(--azul); }
+  .cor-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+  .legenda-mapa { display: flex; align-items: center; gap: 10px; font-size: .78rem; color: var(--suave); }
+  .leg-item { display: inline-flex; align-items: center; gap: 4px; }
+  .leg-bola { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .leg-bola.normal { background: var(--verde); }
+  .leg-bola.atrasado { background: #d97706; }
+  .leg-bola.suprimido { background: var(--vermelho); }
+
+  .mapa-caixa { width: 100%; height: 390px; border-radius: 8px; border: 1px solid var(--linha); background: #eef2f6; z-index: 1; }
+  .mapa-offline { display: grid; place-items: center; height: 100%; padding: 20px; text-align: center; color: var(--suave); font-size: .9rem; }
+
+  .bus-pin { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 34px; height: 22px; padding: 0 6px; border-radius: 11px; color: #fff; font: 700 11px/1 system-ui, sans-serif; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); white-space: nowrap; }
+  .bus-pin.NORMAL { background: #17803d; }
+  .bus-pin.ATRASADO { background: #d97706; animation: pulso-bus 1.6s infinite; }
+  .bus-pin.SUPRIMIDO { background: #b42318; animation: pulso-bus 1.2s infinite; }
+  @keyframes pulso-bus { 0%, 100% { box-shadow: 0 0 0 0 rgba(180,35,24,.45), 0 2px 6px rgba(0,0,0,.35); } 50% { box-shadow: 0 0 0 7px rgba(180,35,24,0), 0 2px 6px rgba(0,0,0,.35); } }
+
+  .popup-bus { font: 13px/1.4 system-ui, sans-serif; min-width: 210px; }
+  .popup-bus h4 { margin: 0 0 4px; font-size: .92rem; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .popup-bus .p-meta { color: var(--suave); font-size: .78rem; margin: 2px 0; }
+  .popup-bus .p-alerta { margin-top: 6px; padding: 5px 7px; border-radius: 5px; font-size: .8rem; font-weight: 600; }
+  .popup-bus .p-alerta.ATRASADO { background: var(--ambar-claro); color: var(--ambar); }
+  .popup-bus .p-alerta.SUPRIMIDO { background: var(--vermelho-claro); color: var(--vermelho); }
+  .estado-chip { font-size: .72rem; padding: 1px 7px; border-radius: 9px; font-weight: 600; white-space: nowrap; }
+  .estado-chip.NORMAL { background: var(--verde-claro); color: var(--verde); }
+  .estado-chip.ATRASADO { background: var(--ambar-claro); color: var(--ambar); }
+  .estado-chip.SUPRIMIDO { background: var(--vermelho-claro); color: var(--vermelho); }
+
+  .frota-wrap { overflow-x: auto; max-height: 430px; overflow-y: auto; }
+  .frota-tab { width: 100%; border-collapse: collapse; font-size: .82rem; }
+  .frota-tab th { text-align: left; color: var(--suave); font-weight: 600; padding: 6px 6px; border-bottom: 1px solid var(--linha); position: sticky; top: 0; background: #fff; }
+  .frota-tab td { padding: 7px 6px; border-top: 1px solid var(--linha); vertical-align: middle; font-variant-numeric: tabular-nums; }
+  .frota-tab tr:hover td { background: var(--fundo); }
 </style>
 </head>
 <body>
@@ -267,6 +325,38 @@
   </div>
 
   <div class="coluna">
+    <section class="simulador-sec">
+      <h2>
+        Mapa em tempo real
+        <span class="contador" id="n-autocarros">0 autocarros</span>
+        <span class="sse-badge" id="sse-sim">a ligar…</span>
+      </h2>
+      <div class="abas-lista" role="tablist" focusgroup="tablist nomemory" aria-label="Vista do simulador de autocarros">
+        <button type="button" role="tab" id="aba-mapa" aria-selected="true" focusgroupstart>Mapa (Pentágono Urbano)</button>
+        <button type="button" role="tab" id="aba-frota" aria-selected="false">Frota em circulação</button>
+      </div>
+
+      <div role="tabpanel" id="painel-mapa" aria-labelledby="aba-mapa">
+        <div class="aba-conteudo">
+          <div class="mapa-barra">
+            <div class="filtros-linha" id="filtros-linha"></div>
+            <div class="legenda-mapa" aria-label="Legenda de estados">
+              <span class="leg-item"><span class="leg-bola normal"></span>Normal</span>
+              <span class="leg-item"><span class="leg-bola atrasado"></span>Atrasado</span>
+              <span class="leg-item"><span class="leg-bola suprimido"></span>Afetado/Corte</span>
+            </div>
+          </div>
+          <div id="mapa-rede" class="mapa-caixa" aria-label="Mapa Leaflet em tempo real das linhas e autocarros do Pentágono Urbano"></div>
+        </div>
+      </div>
+
+      <div role="tabpanel" id="painel-frota" aria-labelledby="aba-frota" hidden>
+        <div class="aba-conteudo">
+          <div class="frota-wrap" id="frota-lista"><p class="vazio">A aguardar posições do simulador…</p></div>
+        </div>
+      </div>
+    </section>
+
     <section>
       <h2>Paragens <span class="contador" id="n-ligados"></span></h2>
       <div class="lista paragens" id="paragens"></div>
@@ -683,6 +773,7 @@
         ${avisos || `<div class="normal">Horário normal.</div>`}
       </div>`;
     }).join("");
+    atualizarPostesNoMapa();
   }
 
   /** Converte os registos de auditoria (GET /api/auditoria) em frases legíveis. */
@@ -751,6 +842,289 @@
     desenharRnf(lat);
   }
 
+  // ---------- Mapa em tempo real (P3 – Simulador Sintético + Leaflet.js + SSE) ----------
+  const CORES_LINHA = {
+    L1: "#1f5fd1", L2: "#0e9f6e", L3: "#7e3af2", L4: "#d97706", L5: "#e11d48", L6: "#0284c7"
+  };
+  const ESTADOS_BUS = { NORMAL: "Normal", ATRASADO: "Atrasado", SUPRIMIDO: "Afetado / Corte" };
+  let mapaLeaflet = null;
+  let filtroLinhaMapa = "TODAS";
+  const tracadosMapa = new Map();       // linhaId -> L.Polyline
+  const marcadoresPostes = new Map();   // posteId -> L.CircleMarker
+  const marcadoresAutocarros = new Map(); // autocarroId -> L.Marker
+  const posicoesAutocarros = new Map(); // autocarroId -> PosicaoAutocarro
+  let sseSimulador = null;
+
+  function ativarAbaSimulador(idAba) {
+    const abas = [
+      { tab: $("aba-mapa"), panel: $("painel-mapa") },
+      { tab: $("aba-frota"), panel: $("painel-frota") }
+    ];
+    for (const item of abas) {
+      const ativa = item.tab.id === idAba;
+      item.tab.setAttribute("aria-selected", String(ativa));
+      item.tab.toggleAttribute("focusgroupstart", ativa);
+      item.panel.hidden = !ativa;
+    }
+    if (idAba === "aba-mapa" && mapaLeaflet) {
+      requestAnimationFrame(() => mapaLeaflet.invalidateSize());
+    }
+  }
+
+  function configurarAbasSimulador() {
+    const lista = document.querySelector(".simulador-sec [role='tablist']");
+    const botoes = Array.from(lista.querySelectorAll("[role='tab']"));
+    lista.addEventListener("click", e => {
+      const btn = e.target.closest("[role='tab']");
+      if (btn) ativarAbaSimulador(btn.id);
+    });
+    lista.addEventListener("keydown", e => {
+      const idx = botoes.indexOf(document.activeElement);
+      if (idx < 0) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        const prox = botoes[(idx + (e.key === "ArrowRight" ? 1 : -1) + botoes.length) % botoes.length];
+        prox.focus();
+        ativarAbaSimulador(prox.id);
+      }
+    });
+  }
+
+  function desenharFiltrosMapa() {
+    const botoes = [{ id: "TODAS", label: "Todas", cor: null }]
+      .concat(rede.linhas.map(l => ({ id: l.id, label: l.id, cor: CORES_LINHA[l.id] || "#1f5fd1" })));
+    $("filtros-linha").innerHTML = botoes.map(b => `<button type="button" class="filtro-btn ${b.id === filtroLinhaMapa ? "ativo" : ""}" data-filtro-linha="${esc(b.id)}">
+      ${b.cor ? `<span class="cor-dot" style="background:${b.cor}"></span>` : ""}${esc(b.label)}</button>`).join("");
+  }
+
+  function aplicarFiltroMapa() {
+    desenharFiltrosMapa();
+    for (const [linhaId, poly] of tracadosMapa.entries()) {
+      const visivel = filtroLinhaMapa === "TODAS" || filtroLinhaMapa === linhaId;
+      poly.setStyle({ opacity: visivel ? 0.85 : 0.16, weight: visivel ? 4 : 2 });
+      if (visivel && filtroLinhaMapa === linhaId) {
+        poly.bringToFront();
+        mapaLeaflet.fitBounds(poly.getBounds(), { padding: [36, 36] });
+      }
+    }
+    if (filtroLinhaMapa === "TODAS" && mapaLeaflet && marcadoresPostes.size > 0) {
+      const pontos = Array.from(marcadoresPostes.values()).map(m => m.getLatLng());
+      mapaLeaflet.fitBounds(L.latLngBounds(pontos), { padding: [24, 24] });
+    }
+    for (const [id, pos] of posicoesAutocarros.entries()) {
+      const m = marcadoresAutocarros.get(id);
+      if (!m) continue;
+      const visivel = filtroLinhaMapa === "TODAS" || filtroLinhaMapa === pos.linhaId;
+      if (visivel && !mapaLeaflet.hasLayer(m)) m.addTo(mapaLeaflet);
+      if (!visivel && mapaLeaflet.hasLayer(m)) mapaLeaflet.removeLayer(m);
+    }
+  }
+
+  function popupPosteHtml(p) {
+    const n = ligados[p.id] || 0;
+    const linhas = rede.linhas.filter(l => l.sentidos[0].paragens.some(x => x.posteId === p.id)).map(l => l.id);
+    const avisos = avisosPorPoste[p.id] || [];
+    const estadoHtml = n > 0
+      ? `<span style="color:var(--verde);font-weight:600">Ecrã ligado (${n})</span>`
+      : `<span style="color:var(--suave)">Ecrã desligado</span>`;
+    const avisosHtml = avisos.map(a => `<div class="p-alerta ${a.efeito === "SEM_SERVICO" ? "SUPRIMIDO" : "ATRASADO"}">⚠ ${esc(a.mensagem)}</div>`).join("");
+    return `<div class="popup-bus">
+      <h4>${esc(p.nome)}</h4>
+      <div class="p-meta">${esc(p.municipio)} · ${esc(p.id)}</div>
+      <div class="p-meta">Linhas: <b>${esc(linhas.join(", "))}</b> · ${estadoHtml}</div>
+      ${avisosHtml}
+      <div class="p-meta" style="margin-top:6px"><a href="poste.html?id=${encodeURIComponent(p.id)}" target="_blank">Abrir ecrã do poste ↗</a></div>
+    </div>`;
+  }
+
+  function atualizarPostesNoMapa() {
+    if (!rede || !mapaLeaflet) return;
+    for (const p of rede.postes) {
+      const m = marcadoresPostes.get(p.id);
+      if (!m) continue;
+      const temAviso = (avisosPorPoste[p.id] || []).length > 0;
+      const ligado = estaLigado(p.id);
+      m.setStyle({
+        fillColor: temAviso ? "#f59e0b" : (ligado ? "#17803d" : "#ffffff"),
+        color: temAviso ? "#b42318" : "#13294b",
+        radius: temAviso ? 7 : 6
+      });
+      m.setPopupContent(popupPosteHtml(p));
+    }
+  }
+
+  function iconeAutocarro(pos) {
+    const seta = pos.sentido === "IDA" ? "→" : "←";
+    return L.divIcon({
+      className: "",
+      iconSize: [42, 24],
+      iconAnchor: [21, 12],
+      popupAnchor: [0, -14],
+      html: `<div class="bus-pin ${esc(pos.estado)}" title="${esc(pos.autocarroId)} (${esc(pos.linhaId)})">${esc(pos.linhaId)}${seta}</div>`
+    });
+  }
+
+  function popupAutocarroHtml(pos) {
+    const atrasoTxt = pos.atrasoMinutos > 0 ? `+${pos.atrasoMinutos} min` : "a horas";
+    const pct = Math.round((pos.progresso || 0) * 100);
+    const alerta = pos.detalheEstado
+      ? `<div class="p-alerta ${esc(pos.estado)}">⚠ ${esc(pos.detalheEstado)}${pos.incidenteId ? ` (${esc(pos.incidenteId)})` : ""}</div>`
+      : "";
+    return `<div class="popup-bus">
+      <h4><span>${esc(pos.linhaId)} · ${esc(pos.autocarroId)}</span>
+        <span class="estado-chip ${esc(pos.estado)}">${esc(ESTADOS_BUS[pos.estado] || pos.estado)}</span></h4>
+      <div class="p-meta">Sentido: <b>→ ${esc(pos.destino || pos.sentido)}</b> (partida ${esc(pos.partida || "—")})</div>
+      <div class="p-meta">Próxima paragem: <b>${esc(pos.proximaParagemNome || pos.proximaParagemId)}</b></div>
+      <div class="p-meta">Atraso: <b>${esc(atrasoTxt)}</b> · Progresso: ${pct}% · ${Number(pos.velocidadeKmh || 0).toFixed(0)} km/h</div>
+      ${alerta}
+      <div class="p-meta" style="margin-top:5px">Fonte: ${esc(pos.fonteCalculo)} · ${hora(pos.timestamp)}</div>
+    </div>`;
+  }
+
+  function atualizarMarcadorAutocarro(pos) {
+    if (!pos || !pos.autocarroId) return;
+    posicoesAutocarros.set(pos.autocarroId, pos);
+    if (mapaLeaflet) {
+      const latLng = [pos.latitude, pos.longitude];
+      let m = marcadoresAutocarros.get(pos.autocarroId);
+      if (!m) {
+        m = L.marker(latLng, { icon: iconeAutocarro(pos), zIndexOffset: 500 });
+        m.bindPopup(popupAutocarroHtml(pos));
+        marcadoresAutocarros.set(pos.autocarroId, m);
+      } else {
+        m.setLatLng(latLng);
+        m.setIcon(iconeAutocarro(pos));
+        m.setPopupContent(popupAutocarroHtml(pos));
+      }
+      const visivel = filtroLinhaMapa === "TODAS" || filtroLinhaMapa === pos.linhaId;
+      if (visivel && !mapaLeaflet.hasLayer(m)) m.addTo(mapaLeaflet);
+      if (!visivel && mapaLeaflet.hasLayer(m)) mapaLeaflet.removeLayer(m);
+    }
+  }
+
+  function desenharTabelaFrota() {
+    const lista = Array.from(posicoesAutocarros.values())
+      .sort((a, b) => a.linhaId.localeCompare(b.linhaId) || a.autocarroId.localeCompare(b.autocarroId));
+    const afetados = lista.filter(p => p.estado !== "NORMAL").length;
+    $("n-autocarros").textContent = `${lista.length} autocarros${afetados > 0 ? ` · ${afetados} afetado${afetados > 1 ? "s" : ""}` : ""}`;
+    if (lista.length === 0) {
+      $("frota-lista").innerHTML = `<p class="vazio">A aguardar posições do simulador…</p>`;
+      return;
+    }
+    $("frota-lista").innerHTML = `<table class="frota-tab">
+      <thead><tr><th>Autocarro</th><th>Linha / Sentido</th><th>Próxima paragem</th><th>Atraso</th><th>Estado</th><th>Fonte</th></tr></thead>
+      <tbody>${lista.map(p => `<tr>
+        <td><b>${esc(p.autocarroId)}</b><br><span style="color:var(--suave);font-size:.75rem">${Math.round((p.progresso || 0) * 100)}%</span></td>
+        <td><b>${esc(p.linhaId)}</b> → ${esc(p.destino || p.sentido)}<br><span style="color:var(--suave);font-size:.75rem">partida ${esc(p.partida || "—")}</span></td>
+        <td>${esc(p.proximaParagemNome || p.proximaParagemId)}</td>
+        <td>${p.atrasoMinutos > 0 ? `+${p.atrasoMinutos} min` : "0 min"}</td>
+        <td><span class="estado-chip ${esc(p.estado)}">${esc(ESTADOS_BUS[p.estado] || p.estado)}</span></td>
+        <td>${esc(p.fonteCalculo)}</td>
+      </tr>`).join("")}</tbody></table>`;
+  }
+
+  function ligarSseSimulador() {
+    const badge = $("sse-sim");
+    // Hidratação inicial imediata via REST
+    fetch("/api/simulador/posicoes").then(r => r.ok ? r.json() : []).then(lista => {
+      if (Array.isArray(lista)) {
+        lista.forEach(atualizarMarcadorAutocarro);
+        desenharTabelaFrota();
+      }
+    }).catch(() => {});
+
+    if (sseSimulador) sseSimulador.close();
+    sseSimulador = new EventSource("/api/simulador/stream");
+    sseSimulador.onopen = () => {
+      badge.textContent = "SSE ligado";
+      badge.className = "sse-badge on";
+    };
+    sseSimulador.onerror = () => {
+      badge.textContent = "SSE a religar…";
+      badge.className = "sse-badge off";
+    };
+    sseSimulador.addEventListener("estado", e => {
+      try {
+        const lista = JSON.parse(e.data);
+        if (Array.isArray(lista)) {
+          lista.forEach(atualizarMarcadorAutocarro);
+          desenharTabelaFrota();
+        }
+      } catch {}
+    });
+    sseSimulador.addEventListener("posicao", e => {
+      try {
+        atualizarMarcadorAutocarro(JSON.parse(e.data));
+        desenharTabelaFrota();
+      } catch {}
+    });
+  }
+
+  function iniciarMapa() {
+    configurarAbasSimulador();
+    desenharFiltrosMapa();
+    $("filtros-linha").addEventListener("click", e => {
+      const btn = e.target.closest("[data-filtro-linha]");
+      if (!btn) return;
+      filtroLinhaMapa = btn.dataset.filtroLinha;
+      aplicarFiltroMapa();
+    });
+
+    if (typeof L === "undefined") {
+      $("mapa-rede").innerHTML = `<div class="mapa-offline">Mapa Leaflet indisponível (sem ligação ao CDN). Consulte as posições em tempo real na aba <b>Frota em circulação</b>.</div>`;
+      ligarSseSimulador();
+      return;
+    }
+
+    const postesPorId = new Map(rede.postes.map(p => [p.id, p]));
+    mapaLeaflet = L.map("mapa-rede", { zoomControl: true }).setView([41.54, -8.52], 10);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(mapaLeaflet);
+
+    // Traçado das 6 linhas
+    for (const l of rede.linhas) {
+      const ida = l.sentidos.find(s => s.sentido === "IDA") || l.sentidos[0];
+      const coords = ida.paragens
+        .map(p => postesPorId.get(p.posteId))
+        .filter(p => p && p.latitude != null && p.longitude != null)
+        .map(p => [p.latitude, p.longitude]);
+      if (coords.length >= 2) {
+        const poly = L.polyline(coords, {
+          color: CORES_LINHA[l.id] || "#1f5fd1",
+          weight: 4,
+          opacity: 0.82
+        }).addTo(mapaLeaflet);
+        poly.bindTooltip(`${l.id} · ${l.nome}`, { sticky: true });
+        tracadosMapa.set(l.id, poly);
+      }
+    }
+
+    // As 13 paragens do Pentágono Urbano
+    const limites = [];
+    for (const p of rede.postes) {
+      if (p.latitude == null || p.longitude == null) continue;
+      const ll = [p.latitude, p.longitude];
+      limites.push(ll);
+      const marker = L.circleMarker(ll, {
+        radius: 6,
+        color: "#13294b",
+        weight: 2,
+        fillColor: "#ffffff",
+        fillOpacity: 1
+      }).addTo(mapaLeaflet);
+      marker.bindTooltip(p.nome, { direction: "top", offset: [0, -6] });
+      marker.bindPopup(popupPosteHtml(p));
+      marcadoresPostes.set(p.id, marker);
+    }
+    if (limites.length > 0) {
+      mapaLeaflet.fitBounds(L.latLngBounds(limites), { padding: [24, 24] });
+    }
+
+    ligarSseSimulador();
+  }
+
   // ---------- Arranque ----------
   fetch("/api/rede").then(r => r.json()).then(d => {
     rede = d;
@@ -785,6 +1159,7 @@
     });
 
     mudarSessao();
+    iniciarMapa();
     atualizar();
     setInterval(atualizar, 2000);
     setInterval(() => { desenharViagens(); pedirPrevisao(); }, 30000); // as próximas passagens mudam com o tempo

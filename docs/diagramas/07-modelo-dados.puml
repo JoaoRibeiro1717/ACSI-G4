@@ -24,6 +24,8 @@ package "Rede – Dados de Datasets Estáticos (MAP) {O2.1.1.d}" {
     --
     nome : varchar
     municipio : varchar
+    latitude : double
+    longitude : double
   }
   entity linha_paragem {
     * id : bigint <<PK>>

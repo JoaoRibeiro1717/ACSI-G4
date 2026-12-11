@@ -42,10 +42,11 @@ Cada componente tem 1 diagrama de classes + 1 de sequência ou de atividade em [
 | 01 | Painel Técnico e Governação | Posto de Trabalho Autárquico | {O3.2.1.i} Interface de Gestão de Imprevistos | `painel.html`, `IncidenteController`, `PedidoIncidente`, `PedidoEncerrar`, `Previsao` | Classes + Sequência |
 | 02 | (P7) Admin, RBAC e Logs | Application Cluster | {O6.1.1.c} Controlador de Entidades, Acessos e Permissões (RBAC) · {O6.2.c} Controlador de Auditorias e Logs | `RbacProtectionProxy`, `AuditoriaService`, `AuditoriaController`, `RegistoAuditoria` | Classes + Sequência |
 | 03 | (P4) Imprevistos e Postes | Application Cluster | {O3.2.1.c} Controlador de Imprevistos e Postes Informativos | `IncidenteServiceImpl`, `Incidente`, `IncidenteRepository`, `EncerramentoAutomatico`, `GeradorAvisos`, `Ocorrencia`, `RedeService` | Classes + Atividade (o que cada paragem mostra) |
-| 04 | Apache Camel (DC01) | Application Cluster | – (rotas dos pipes and filters) | `IncidentesRoutes` (R1–R3), `AuditoriaRoutes` (A1–A3, E1–E2) | Classes + Atividade |
-| 05 | Tópicos de Eventos (Pipes, DC02) | Broker «Kafka Cluster» | – (pipes) | tópicos `pmpu.*`; `EventoIncidente`, `AvisoPoste`, `EventoAuditoria`, erro | Classes (mensagens) + Sequência |
+| 04 | Apache Camel (DC01) | Application Cluster | – (rotas dos pipes and filters) | `IncidentesRoutes` (R1–R3), `AuditoriaRoutes` (A1–A3, E1–E2), `SimuladorRoutes` (S1–S3) | Classes + Atividade |
+| 05 | Tópicos de Eventos (Pipes, DC02) | Broker «Kafka Cluster» | – (pipes) | tópicos `pmpu.*`; `EventoIncidente`, `AvisoPoste`, `PosicaoAutocarro`, `EventoAuditoria`, erro | Classes (mensagens) + Sequência |
 | 06 | Painel Digital e Heartbeat | Poste Informativo (IoT) | {O3.2.2.i} Interface de Postes Informativos e Notificações | `CentralAvisos`, `ObservadorAvisos`, `EcraPoste`, `MedidorLatencia`, `PosteController`, `poste.html` | Classes (Observer) + Sequência |
 | 07 | PostGIS «Base Geoespacial» (no protótipo: PostgreSQL) | Data & Event Tier | {O3.2.1.d}, {O6.1.1.d}, {O6.2.d}, rede {O2.1.1.d} | entidades JPA, `CarregadorRede` | Modelo de dados |
+| 08 | (P3) Simulador Sintético | Application Cluster | – (lê {O2.1.1.d} e {O3.2.1.d}) | `SimuladorService`, `CalculadorPosicaoStrategy`, `PosicaoSimuladaStrategy`, `PosicaoGpsRealStrategy`, `PosicaoAutocarro`, `EstadoAutocarro`, `CachePosicoes`, `SimuladorController` | Classes (Strategy) + Sequência |
 
 ### 2.1 Fichas de interface (caixas negras)
 
@@ -60,6 +61,7 @@ e acompanha os postes.
 | Recebe | HTTP `POST /api/incidentes/previsao` e `POST /api/incidentes` (do browser) | `PedidoIncidente` (5.1) |
 | Recebe | HTTP `POST /api/incidentes/{id}/encerrar` | `PedidoEncerrar` `{ "tecnico" }` |
 | Recebe | HTTP `GET /api/rede`, `/api/incidentes/ativos`, `/api/postes/ligados`, `/api/postes/avisos`, `/api/metricas/latencia`, `/api/auditoria` (de 2 em 2 s) | rede, imprevistos, ecrãs ligados, avisos por poste, RNF02, registos |
+| Recebe | HTTP `GET /api/simulador/posicoes` e SSE `GET /api/simulador/stream` (mapa Leaflet.js integrado) | `PosicaoAutocarro` (5.6) em tempo real |
 | Entrega | chamada síncrona a (P7) `IncidenteService.registar` / `encerrar` | `PedidoIncidente` / id + técnico |
 | Entrega | chamada síncrona a (P4) `GeradorAvisos.prever` | `Ocorrencia` → `Previsao` (5.1) |
 | Entrega | resposta HTTP ao browser | **201** `Incidente` · **400** / **403** `{ "erro", "mensagem" }` · **200** `Previsao` |
@@ -101,9 +103,11 @@ poste e entrega; o que falha vai para o Dead Letter Channel.
 | Recebe | Kafka `pmpu.incidentes` (grupo `pmpu-gerador-avisos`) | `EventoIncidente` (JSON) |
 | Recebe | Kafka `pmpu.postes.avisos` (grupo `pmpu-central-avisos`) | `AvisoPoste` (JSON) |
 | Recebe | `direct:auditoria`, Kafka `pmpu.auditoria` (grupo `pmpu-auditoria`), Kafka `pmpu.erros` (grupo `pmpu-erros`) | `EventoAuditoria`, erro |
+| Recebe | temporizador `timer:simulador` (15 s por defeito / 3 s demo), Kafka `pmpu.incidentes` (grupo `pmpu-simulador-incidentes`) e Kafka `pmpu.autocarros.posicoes` (grupo `pmpu-simulador-mapa`) | disparo de simulação, `PosicaoAutocarro` (JSON) |
 | Entrega | Kafka `pmpu.incidentes`, chave `linhaId` | `EventoIncidente` |
 | Entrega | Kafka `pmpu.postes.avisos`, chave `posteId` | `AvisoPoste` |
-| Entrega | chamada `CentralAvisos.notificar` (Painel Digital) | `AvisoPoste` |
+| Entrega | Kafka `pmpu.autocarros.posicoes`, chave `autocarroId` | `PosicaoAutocarro` |
+| Entrega | chamada `CentralAvisos.notificar` (Painel Digital) e `CachePosicoes.atualizar` (P3) | `AvisoPoste`, `PosicaoAutocarro` |
 | Entrega | Kafka `pmpu.erros` (Dead Letter Channel) e `pmpu.auditoria` | erro (5.4), `EventoAuditoria` |
 
 **05 · Tópicos de Eventos (DC02)** – canais assíncronos e persistentes entre os filtros; a chave de partição
@@ -125,7 +129,20 @@ e deteta os ecrãs que se desligam.
 **07 · Base de dados (PostgreSQL)** – guarda a rede, os imprevistos e a auditoria. Recebe e entrega por JDBC (JPA)
 as entidades da secção 7; não fala com mais nenhum componente.
 
-**Ficam de fora:** P1 (planeamento/mapa), P2 (MAP/NAP), P3 (simulador – opcional), P5 (tarifário), P6 (procura), App do passageiro, MAP e NAP.
+**08 · (P3) Simulador Sintético** – calcula periodicamente a posição dos autocarros em circulação (interpolação linear
+com base nas partidas da BD e nos imprevistos ativos, ou telemetria GPS real no futuro via padrão **Strategy**), publica
+em `pmpu.autocarros.posicoes`, mantém a última posição em memória (`CachePosicoes`) e difunde-a por SSE para o mapa
+Leaflet.js integrado no Painel Técnico ({O3.2.1.i}).
+
+| | Canal | Mensagem |
+|---|---|---|
+| Recebe | chamada da rota S1 (`SimuladorService.calcularPosicoes`) disparada pelo timer configurável ou por S3 (`pmpu.incidentes`) | – |
+| Recebe | chamada da rota S2 (`CachePosicoes.atualizar`) após consumo de `pmpu.autocarros.posicoes` | `PosicaoAutocarro` (5.6) |
+| Recebe | HTTP `GET /api/simulador/posicoes` e `GET /api/simulador/stream` (do Painel Técnico) | – |
+| Entrega | resultado à rota S1 → Kafka `pmpu.autocarros.posicoes` (chave `autocarroId`) | lista de `PosicaoAutocarro` |
+| Entrega | HTTP `200` (`List<PosicaoAutocarro>`) e SSE `estado` / `posicao` / `ping` ao mapa do Painel | `PosicaoAutocarro` (5.6) |
+
+**Ficam de fora:** P1 (planeamento/mapa), P2 (MAP/NAP), P5 (tarifário), P6 (procura), App do passageiro, MAP e NAP.
 
 **Diferença em relação ao M2 (para a revisão da arquitetura):** no deployment os postes ligam-se por MQTT (4G/5G);
 no protótipo cada poste é simulado por um **browser** ligado por **SSE (Server-Sent Events)**. A base de dados é
@@ -145,14 +162,20 @@ Painel do técnico ──POST /api/incidentes──▶ IncidenteController
      ▶ EcraPoste (um por browser ligado) ──SSE──▶ poste.html
 Erros (2 tentativas falhadas) ──▶ [pmpu.erros] (Dead Letter Channel)
 Auditoria (todas as operações) ──▶ [pmpu.auditoria] ──▶ tabela "auditoria"
+
+Simulador (P3):
+timer (15 s / 3 s demo) ou [pmpu.incidentes] (S3) ──▶ S1 (Camel) ▶ SimuladorService (Strategy)
+     ▶ Splitter ──▶ [pmpu.autocarros.posicoes, chave=autocarroId]
+     ▶ S2 (Camel) ▶ CachePosicoes (ConcurrentHashMap) ──SSE (/api/simulador/stream)──▶ mapa Leaflet no painel.html
 ```
 
 ## 4. Tópicos Kafka
 
 | Tópico | Chave | Produtor | Consumidor (grupo) | Conteúdo | Retenção |
 |---|---|---|---|---|---|
-| `pmpu.incidentes` | `linhaId` | R1 (`IncidenteServiceImpl`) | R2 (`pmpu-gerador-avisos`) | `EventoIncidente` | 7 dias |
+| `pmpu.incidentes` | `linhaId` | R1 (`IncidenteServiceImpl`) | R2 (`pmpu-gerador-avisos`), S3 (`pmpu-simulador-incidentes`) | `EventoIncidente` | 7 dias |
 | `pmpu.postes.avisos` | `posteId` | R2 | R3 → `CentralAvisos` (`pmpu-central-avisos`) | `AvisoPoste` | 1 dia |
+| `pmpu.autocarros.posicoes` | `autocarroId` | S1 (`SimuladorService`) | S2 → `CachePosicoes` (`pmpu-simulador-mapa`) | `PosicaoAutocarro` | 1 dia |
 | `pmpu.auditoria` | – | todos (via `AuditoriaService`) | A2 → tabela `auditoria` (`pmpu-auditoria`) | `EventoAuditoria` | 7 dias |
 | `pmpu.erros` | – | Dead Letter Channel (E1) | E2 → auditoria (`pmpu-erros`) | mensagem de erro | 30 dias |
 
@@ -328,6 +351,35 @@ Ações registadas: `INCIDENTE_REGISTADO`, `INCIDENTE_ENCERRADO`, `ACESSO_NEGADO
 Os registos ficam na tabela `auditoria` (`GET /api/auditoria`). O encerramento automático fica como `INCIDENTE_ENCERRADO` com `"autor": "sistema"` e `"detalhes": "INC-… automático (fim do período)"`
 (ou `(fim da viagem)`).
 
+### 5.6 Posição de autocarro – tópico `pmpu.autocarros.posicoes` e evento SSE `posicao`
+Publicada periodicamente pela rota S1 (por defeito a cada 15 s para cumprir o RNF03; ajustável para 3 s em modo demo em
+`pmpu.simulador.intervalo-ms`) e recalculada imediatamente quando chega um evento a `pmpu.incidentes` (rota S3).
+```json
+{
+  "autocarroId": "AA-11-BG",
+  "linhaId": "L1",
+  "sentido": "IDA",
+  "destino": "Guimarães – Toural",
+  "partida": "10:00",
+  "latitude": 41.5608,
+  "longitude": -8.3965,
+  "progresso": 0.25,
+  "velocidadeKmh": 34.8,
+  "proximaParagemId": "POSTE-GMR-03",
+  "proximaParagemNome": "Guimarães – Caldas das Taipas",
+  "atrasoMinutos": 15,
+  "estado": "ATRASADO",
+  "incidenteId": "INC-7C21D0AA",
+  "detalheEstado": "Atraso de 15 min em Guimarães – Caldas das Taipas",
+  "fonteCalculo": "SIMULADA",
+  "timestamp": 1797503100000
+}
+```
+- `estado` ∈ `NORMAL` (marcador verde), `ATRASADO` (marcador amarelo/âmbar: `ATRASO` ou `DESVIO`), `SUPRIMIDO` (marcador vermelho: `CORTE_VIA` ou `PARAGEM_SUPRIMIDA`).
+- `fonteCalculo` ∈ `SIMULADA` (`PosicaoSimuladaStrategy`), `GPS_REAL` (`PosicaoGpsRealStrategy`).
+- `progresso` ∈ `[0.0, 1.0]` ao longo do percurso do sentido; com atraso ativo, o tempo efetivo é `decorrido − atrasoMinutos`.
+- Ao abrir o SSE `GET /api/simulador/stream`, o mapa recebe primeiro um evento `estado` com a lista completa em cache e depois eventos `posicao` individuais a cada atualização.
+
 ## 6. Mensagens repetidas, atrasadas e fora de ordem
 
 | Situação | O que acontece | Onde |
@@ -347,7 +399,7 @@ PostgreSQL (`pmpu`), tabelas criadas pelo Hibernate (`ddl-auto: update`) a parti
 | Tabela | Objeto 4SRS | Colunas principais | Conteúdo |
 |---|---|---|---|
 | `linhas` | {O2.1.1.d}* | `id`, `nome` | 6 linhas |
-| `postes` | {O2.1.1.d}* | `id`, `nome`, `municipio` | 13 paragens, cada uma com o seu poste; o concelho decide o RBAC |
+| `postes` | {O2.1.1.d}* | `id`, `nome`, `municipio`, `latitude`, `longitude` | 13 paragens, cada uma com o seu poste e coordenadas reais WGS84 do Minho; o concelho decide o RBAC |
 | `linha_paragem` | {O2.1.1.d}* | `linha_id`, `sentido`, `ordem`, `poste_id`, `minutos_desde_partida` | Percurso de cada linha nos dois sentidos (único por linha+sentido+ordem) |
 | `partidas` | {O2.1.1.d}* | `linha_id`, `sentido`, `hora_partida` | Horas de partida da 1.ª paragem, de 30 em 30 min |
 | `tecnicos` | {O6.1.1.d} | `username`, `municipio` | Um técnico por concelho (a jurisdição do RBAC) |
@@ -389,8 +441,10 @@ permanente fica sempre numa tabela, por isso a retenção dos tópicos é curta.
 | `auditoria` | PostgreSQL | (P7) rota A2 – único escritor | `GET /api/auditoria` (Painel) | Para sempre: só se acrescenta, nunca se altera nem apaga (RNF10) |
 | `pmpu.incidentes` | Kafka | R1 (P4) | R2 | **7 dias** – permite voltar a processar os eventos se a R2 estiver parada; a fonte de verdade é a tabela `incidentes` |
 | `pmpu.postes.avisos` | Kafka | R2 | R3 | **1 dia** – um aviso só vale enquanto o imprevisto está ativo (≤ 12 h); um ecrã que religa não lê o tópico, recebe o estado recalculado a partir da tabela |
+| `pmpu.autocarros.posicoes` | Kafka | S1 (P3) | S2 | **1 dia** – telemetria efémera de posições; o estado atual fica na `CachePosicoes` em memória e é recalculado no ciclo seguinte |
 | `pmpu.auditoria` | Kafka | `AuditoriaService` (A1) | A2 | **7 dias** – é só o caminho até à tabela `auditoria`, que guarda tudo |
 | `pmpu.erros` | Kafka | Dead Letter Channel (E1) | E2 | **30 dias** – tempo para analisar as mensagens rejeitadas (o resumo fica na auditoria) |
+| Última posição por autocarro | memória (`CachePosicoes`) | S2 (P3) | `SimuladorController` (Painel) | Enquanto a aplicação estiver a correr (substituída a cada ciclo de simulação) |
 | Ecrãs ligados (observadores) | memória (`CentralAvisos`) | `PosteController` | `CentralAvisos` | Enquanto a ligação SSE estiver aberta |
 | `eventId` já processados | memória (Idempotent Consumer da R2) | R2 | R2 | Os últimos 1000; perdem-se ao reiniciar (o Kafka guarda o *offset* do grupo, por isso os eventos antigos não voltam a ser lidos) |
 | `avisoId` já mostrados | memória (`EcraPoste`, `poste.html`) | Painel Digital | Painel Digital | Os últimos 200 por ecrã, enquanto a página estiver aberta |
@@ -408,7 +462,14 @@ permanente fica sempre numa tabela, por isso a retenção dos tópicos é curta.
 
 **Complementar: Protection Proxy (structural)** – `RbacProtectionProxy` à frente de `IncidenteServiceImpl`,
 que verifica a jurisdição antes de deixar registar o imprevisto.
-Diagramas: Observer em `06-poste-classes`, Protection Proxy em `02-p7-rbac-auditoria-classes` (`docs/diagramas/`).
+
+**Complementar (P3): Strategy (behavioral)** – cálculo da posição dos autocarros desacoplado da fonte de dados:
+- **Context:** `SimuladorService` – seleciona a estratégia configurada (`pmpu.simulador.estrategia`) e permite trocá-la em tempo de execução.
+- **Strategy:** interface `CalculadorPosicaoStrategy`.
+- **ConcreteStrategies:** `PosicaoSimuladaStrategy` (interpolação linear entre as paragens da linha com base nas partidas da BD e nos imprevistos ativos) e `PosicaoGpsRealStrategy` (preparada para extensibilidade futura com telemetria GPS real de unidades embarcadas).
+- **Porquê:** permite demonstrar o mapa em tempo real no protótipo académico sem frota física ligada e evoluir para GPS real sem alterar o serviço, as rotas Camel nem o mapa do Painel Técnico.
+
+Diagramas: Observer em `06-poste-classes`, Protection Proxy em `02-p7-rbac-auditoria-classes`, Strategy em `08-p3-simulador-classes` (`docs/diagramas/`).
 
 **EIP (Camel):** Message Channel, Message Translator, Idempotent Consumer, Splitter, Wire Tap, Dead Letter Channel.
 
@@ -427,6 +488,8 @@ Diagramas: Observer em `06-poste-classes`, Protection Proxy em `02-p7-rbac-audit
 | GET | `/api/postes/avisos` | Avisos que cada poste está a mostrar agora (painel do técnico) |
 | GET | `/api/metricas/latencia` | Tempos de entrega (RNF02) |
 | GET | `/api/auditoria` | Últimos registos de auditoria |
+| GET | `/api/simulador/posicoes` | Última posição conhecida de cada autocarro em circulação (P3) |
+| GET (SSE) | `/api/simulador/stream` | Fluxo em tempo real de posições (`estado` inicial + `posicao` + `ping`) para o mapa do Painel |
 
 ## 10. Guião da demo (ajustável)
 

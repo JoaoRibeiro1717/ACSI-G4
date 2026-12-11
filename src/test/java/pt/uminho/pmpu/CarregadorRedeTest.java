@@ -88,4 +88,18 @@ class CarregadorRedeTest {
     void autocarroSabeASuaLinha() {
         assertEquals("L1", rede.autocarro("AA-11-BG").orElseThrow().getLinhaId());
     }
+
+    @Test
+    void todosOsPostesTemCoordenadasReaisDoMinho() {
+        var todos = postes.findAll();
+        assertEquals(13, todos.size());
+        for (var p : todos) {
+            org.junit.jupiter.api.Assertions.assertNotNull(p.getLatitude(), "latitude em falta em " + p.getId());
+            org.junit.jupiter.api.Assertions.assertNotNull(p.getLongitude(), "longitude em falta em " + p.getId());
+            org.junit.jupiter.api.Assertions.assertTrue(p.getLatitude() >= 41.3 && p.getLatitude() <= 41.8,
+                    "latitude fora do Minho em " + p.getId());
+            org.junit.jupiter.api.Assertions.assertTrue(p.getLongitude() >= -9.0 && p.getLongitude() <= -8.1,
+                    "longitude fora do Minho em " + p.getId());
+        }
+    }
 }

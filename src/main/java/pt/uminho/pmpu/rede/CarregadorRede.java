@@ -51,7 +51,7 @@ public class CarregadorRede {
     @JsonIgnoreProperties(ignoreUnknown = true)
     record FicheiroRede(List<PosteJson> postes, List<TecnicoJson> tecnicos, List<LinhaJson> linhas,
                         List<AutocarroJson> autocarros) {}
-    record PosteJson(String id, String nome, String municipio) {}
+    record PosteJson(String id, String nome, String municipio, Double latitude, Double longitude) {}
     record TecnicoJson(String username, String municipio) {}
     record LinhaJson(String id, String nome, List<ParagemJson> percurso, PartidasJson partidas) {}
     record ParagemJson(String posteId, int min) {}
@@ -67,8 +67,27 @@ public class CarregadorRede {
         }
 
         if (postes.count() == 0) {
-            postes.saveAll(f.postes().stream().map(p -> new Poste(p.id(), p.nome(), p.municipio())).toList());
+            postes.saveAll(f.postes().stream()
+                    .map(p -> new Poste(p.id(), p.nome(), p.municipio(), p.latitude(), p.longitude())).toList());
             log.info("Tabela postes carregada do rede.json ({} postes)", f.postes().size());
+        } else {
+            // Compatibilidade com bases de dados já existentes antes da introdução das coordenadas
+            List<Poste> atualizados = new ArrayList<>();
+            for (PosteJson pj : f.postes()) {
+                if (pj.latitude() == null || pj.longitude() == null) {
+                    continue;
+                }
+                postes.findById(pj.id()).ifPresent(existente -> {
+                    if (existente.getLatitude() == null || existente.getLongitude() == null) {
+                        existente.definirCoordenadas(pj.latitude(), pj.longitude());
+                        atualizados.add(existente);
+                    }
+                });
+            }
+            if (!atualizados.isEmpty()) {
+                postes.saveAll(atualizados);
+                log.info("Coordenadas preenchidas em {} postes existentes a partir do rede.json", atualizados.size());
+            }
         }
         if (tecnicos.count() == 0) {
             tecnicos.saveAll(f.tecnicos().stream().map(t -> new Tecnico(t.username(), t.municipio())).toList());
