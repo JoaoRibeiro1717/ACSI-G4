@@ -1,8 +1,10 @@
 @startuml 03-p4-imprevistos-atividade
+set separator none
+skinparam monochrome true
+skinparam shadowing false
 ' Componente do deployment: (P4) Imprevistos e Postes – {O3.2.1.c}
 ' Como o GeradorAvisos decide o que cada paragem mostra (prever + gerar)
 title (P4) Imprevistos e Postes – {O3.2.1.c}\nComo se decide o que cada paragem mostra (GeradorAvisos)
-skinparam shadowing false
 
 start
 :Ocorrência: linha, sentido, local (paragem i ou troço i..j),

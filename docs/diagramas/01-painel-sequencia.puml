@@ -1,13 +1,15 @@
 @startuml 01-painel-sequencia
+set separator none
+skinparam monochrome true
+skinparam shadowing false
 ' Componente do deployment: Painel Técnico e Governação – {O3.2.1.i}
 ' Seta cheia (->) = mensagem síncrona · seta aberta (->>) = mensagem assíncrona · tracejado (-->) = resposta
 title Painel Técnico e Governação – {O3.2.1.i}\nRegistar um imprevisto localizado (linha → sentido → paragem → âmbito)
-skinparam shadowing false
 skinparam responseMessageBelowArrow true
 autonumber
 
 actor "Técnico Municipal" as T
-box "Painel Técnico e Governação {O3.2.1.i}" #F4F7FB
+box "Painel Técnico e Governação {O3.2.1.i}"
   participant "Interface de Gestão\nde Imprevistos\n(painel.html)" as UI
   participant "Interface de Gestão\nde Imprevistos\n(IncidenteController)" as C
 end box

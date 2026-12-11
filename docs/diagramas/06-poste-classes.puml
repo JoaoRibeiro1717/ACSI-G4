@@ -1,8 +1,14 @@
 @startuml 06-poste-classes
+!pragma layout elk
+set separator none
+skinparam monochrome true
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 70
 ' Componente do deployment: Painel Digital e Heartbeat (Poste Informativo IoT)
 ' Objeto 4SRS: {O3.2.2.i} Interface de Postes Informativos e Notificações
 title Painel Digital e Heartbeat – {O3.2.2.i} Interface de Postes Informativos e Notificações\nDiagrama de classes (padrão Observer)
-skinparam shadowing false
 skinparam classAttributeIconSize 0
 hide empty members
 
@@ -24,7 +30,7 @@ package "Painel Digital e Heartbeat {O3.2.2.i}" {
     + ecrasLigados() : Map<String, Integer>
     + heartbeat()
   }
-  note right of CentralAvisos
+  note top of CentralAvisos
     Notifica os observadores do poste do aviso
     e os que observam TODOS. A falha de um
     observador não afeta os outros (RNF11).
@@ -42,7 +48,8 @@ package "Painel Digital e Heartbeat {O3.2.2.i}" {
     - enviar(nome, dados)
   }
   note bottom of EcraPoste
-    Um por browser ligado (poste.html).
+    Um por browser ligado (poste.html),
+    envia pelo SseEmitter do Spring.
     Se o envio falhar, remove-se da central.
   end note
 
@@ -90,19 +97,15 @@ class AvisoPoste <<record>> {
 class GeradorAvisos <<P4>> {
   + avisoAtivo(posteId, Incidente)
 }
-class SseEmitter <<Spring>> {
-}
 
 R3 --> CentralAvisos : notificar(aviso)
-CentralAvisos o-- "0..*" ObservadorAvisos : observadores
+CentralAvisos o-- "0..*" ObservadorAvisos
 EcraPoste ..|> ObservadorAvisos
 MedidorLatencia ..|> ObservadorAvisos
 EcraPoste --> CentralAvisos : remover(this)
-EcraPoste --> SseEmitter
 PosteController ..> EcraPoste : cria e regista
 PosteController --> CentralAvisos
 PosteController --> GeradorAvisos : estado ao ligar
-PosteController --> MedidorLatencia
 Ecra ..> PosteController : EventSource (SSE)
 ObservadorAvisos ..> AvisoPoste
 @enduml

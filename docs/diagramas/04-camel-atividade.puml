@@ -1,8 +1,10 @@
 @startuml 04-camel-atividade
+set separator none
+skinparam monochrome true
+skinparam shadowing false
 ' Componente do deployment: Apache Camel (DC01)
 ' Percurso de uma mensagem pelas rotas, do imprevisto gravado até à central de avisos
 title Apache Camel (DC01)\nPercurso de uma mensagem pelas rotas (R1 → R2 → R3, erros → Dead Letter Channel)
-skinparam shadowing false
 
 |Controlador de Imprevistos {O3.2.1.c}|
 start

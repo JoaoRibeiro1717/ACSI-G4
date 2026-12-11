@@ -1,13 +1,15 @@
 @startuml 02-p7-rbac-auditoria-sequencia
+set separator none
+skinparam monochrome true
+skinparam shadowing false
 ' Componente do deployment: (P7) Admin, RBAC e Logs – {O6.1.1.c} {O6.2.c}
 ' Seta cheia (->) = mensagem síncrona · seta aberta (->>) = mensagem assíncrona · tracejado (-->) = resposta
 title (P7) Admin, RBAC e Logs – {O6.1.1.c} {O6.2.c}\nVerificação da jurisdição (RNF09) e registo na auditoria (RNF10)
-skinparam shadowing false
 skinparam responseMessageBelowArrow true
 autonumber
 
 participant "Interface de Gestão\nde Imprevistos {O3.2.1.i}\n(IncidenteController)" as C
-box "(P7) Admin, RBAC e Logs" #F4F7FB
+box "(P7) Admin, RBAC e Logs"
   participant "Controlador de Entidades,\nAcessos e Permissões {O6.1.1.c}\n(RbacProtectionProxy)" as RBAC
   participant "Controlador de\nAuditorias e Logs {O6.2.c}\n(AuditoriaService)" as AUD
 end box
@@ -17,22 +19,22 @@ participant "Apache Camel (DC01)\nA1 / A2" as CAMEL
 queue "pmpu.auditoria\n(DC02)" as TOP
 database "Dados de Registos\nde Auditoria (Logs) {O6.2.d}" as LOG
 
-C -> RBAC : registar(pedido: tecnico.barcelos, L1, ...)
+C -> RBAC : registar(pedido: tecnico.braga, L1, ...)
 RBAC -> REDE : linha("L1")
 REDE --> RBAC : Linha
-RBAC -> REDE : tecnico("tecnico.barcelos")
-REDE --> RBAC : Tecnico (municipio = Barcelos)
+RBAC -> REDE : tecnico("tecnico.braga")
+REDE --> RBAC : Tecnico (municipio = Braga)
 RBAC -> REDE : municipiosDaLinha("L1")
 REDE --> RBAC : [Braga, Guimarães]
 
-alt município do técnico serve a linha (permitido)
+alt permitido: Braga serve a linha L1
   RBAC -> P4 : registar(pedido)
   P4 -> AUD : registar(INCIDENTE_REGISTADO, tecnico, municipio, linha, SUCESSO, detalhes)
   AUD -> CAMEL : EventoAuditoria (direct:auditoria)
   CAMEL ->> TOP : EventoAuditoria (JSON)
   P4 --> RBAC : Incidente
   RBAC --> C : Incidente (→ 201)
-else município não serve a linha (negado)
+else negado: o pedido vem de tecnico.barcelos (Barcelos não serve a linha L1)
   RBAC -> AUD : registar(ACESSO_NEGADO, tecnico.barcelos, Barcelos, L1, NEGADO,\n"A linha L1 serve [Braga, Guimarães], não Barcelos")
   AUD -> CAMEL : EventoAuditoria (direct:auditoria)
   CAMEL ->> TOP : EventoAuditoria (JSON)

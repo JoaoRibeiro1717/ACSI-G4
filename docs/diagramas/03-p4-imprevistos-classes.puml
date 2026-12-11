@@ -1,16 +1,29 @@
 @startuml 03-p4-imprevistos-classes
+!pragma layout elk
+set separator none
+skinparam monochrome true
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 70
 ' Componente do deployment: (P4) Imprevistos e Postes
 ' Objeto 4SRS: {O3.2.1.c} Controlador de Imprevistos e Postes Informativos (dados em {O3.2.1.d})
 title (P4) Imprevistos e Postes – {O3.2.1.c} Controlador de Imprevistos e Postes Informativos\nDiagrama de classes
-skinparam shadowing false
 skinparam classAttributeIconSize 0
 hide empty members
 
-interface IncidenteService <<Subject>> {
-}
-note top of IncidenteService : (P7) Protection Proxy
-
 package "(P4) Imprevistos e Postes {O3.2.1.c}" {
+  interface IncidenteService <<Subject>> {
+    + registar(PedidoIncidente) : Incidente
+    + encerrar(incidenteId, tecnico) : Incidente
+  }
+  note top of IncidenteService
+    Protection Proxy: o Spring injeta
+    o RbacProtectionProxy (P7), que
+    verifica a jurisdição e só depois
+    chama o IncidenteServiceImpl.
+  end note
+
   class IncidenteServiceImpl <<RealSubject>> {
     + SISTEMA : String = "sistema"
     - repositorio : IncidenteRepository
@@ -22,6 +35,10 @@ package "(P4) Imprevistos e Postes {O3.2.1.c}" {
     + encerrar(incidenteId, tecnico) : Incidente
     - publicar(Incidente, Acao)
   }
+  note right of IncidenteServiceImpl
+    Cria e encerra o Incidente
+    e grava-o com o IncidenteRepository.
+  end note
 
   class EncerramentoAutomatico {
     - repositorio : IncidenteRepository
@@ -29,7 +46,7 @@ package "(P4) Imprevistos e Postes {O3.2.1.c}" {
     - relogio : Clock
     + encerrarTerminados()
   }
-  note bottom of EncerramentoAutomatico : @Scheduled de 15 em 15 s:\nencerra os ativos com fim ≤ agora
+  note bottom of EncerramentoAutomatico : @Scheduled de 15 em 15 s: encerra os ativos\ncom fim ≤ agora, com encerrar(id, "sistema")
 
   class GeradorAvisos {
     + ATRASO_MAXIMO_MIN : int = 240
@@ -107,6 +124,26 @@ package "(P4) Imprevistos e Postes {O3.2.1.c}" {
   }
 }
 
+package "Horários e paragens {O2.1.1.d}" {
+  class LinhaParagem <<Entity>> {
+    linhaId : String
+    sentido : Sentido
+    ordem : int
+    posteId : String
+    minutosDesdePartida : int
+  }
+  class Partida <<Entity>> {
+    linhaId : String
+    sentido : Sentido
+    horaPartida : LocalTime
+  }
+  class Autocarro <<Entity>> {
+    matricula : String
+    linhaId : String
+    operador : String
+  }
+}
+
 package "Dados de Condicionamentos e Avisos de Paragem {O3.2.1.d}" {
   class Incidente <<Entity>> {
     id : String
@@ -132,32 +169,10 @@ package "Dados de Condicionamentos e Avisos de Paragem {O3.2.1.d}" {
   }
 }
 
-package "Horários e paragens {O2.1.1.d}" {
-  class LinhaParagem <<Entity>> {
-    linhaId : String
-    sentido : Sentido
-    ordem : int
-    posteId : String
-    minutosDesdePartida : int
-  }
-  class Partida <<Entity>> {
-    linhaId : String
-    sentido : Sentido
-    horaPartida : LocalTime
-  }
-  class Autocarro <<Entity>> {
-    matricula : String
-    linhaId : String
-    operador : String
-  }
-}
-
 IncidenteServiceImpl ..|> IncidenteService
-IncidenteServiceImpl --> GeradorAvisos : ocorrencia + validar
-IncidenteServiceImpl --> IncidenteRepository : save
-IncidenteServiceImpl ..> Incidente : cria / encerra
+IncidenteServiceImpl --> GeradorAvisos
 EncerramentoAutomatico --> IncidenteRepository
-EncerramentoAutomatico --> IncidenteServiceImpl : encerrar(id, "sistema")
+EncerramentoAutomatico --> IncidenteServiceImpl
 GeradorAvisos --> RedeService
 GeradorAvisos ..> Ocorrencia
 GeradorAvisos ..> Previsao : cria

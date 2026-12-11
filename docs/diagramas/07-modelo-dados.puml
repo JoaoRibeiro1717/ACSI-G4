@@ -1,9 +1,15 @@
 @startuml 07-modelo-dados
+!pragma layout elk
+set separator none
+skinparam monochrome true
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 70
 ' Componente do deployment: PostGIS «Base Geoespacial» (no protótipo: PostgreSQL 16)
 ' Tabelas criadas pelo Hibernate a partir das entidades JPA. As ligações são referências lógicas
 ' (colunas com o id da outra tabela); não há chaves estrangeiras declaradas na base de dados.
 title Base de dados (PostgreSQL) – modelo de dados
-skinparam shadowing false
 skinparam classAttributeIconSize 0
 hide circle
 
@@ -94,13 +100,17 @@ linhas ||--o{ linha_paragem : percurso
 postes ||--o{ linha_paragem : paragem
 linhas ||--o{ partidas : horário
 linhas ||--o{ autocarros : frota
-linhas ||--o{ incidentes : linha afetada
+linhas ||--o{ incidentes : linha
 postes ||--o{ incidentes : local
-postes |o--o{ incidentes : fim do troço
+postes |o--o{ incidentes : fim
 autocarros |o--o{ incidentes : viagem
 tecnicos ||--o{ incidentes : registou
-tecnicos }o..o{ postes : mesmo município (RBAC)
+tecnicos }o..o{ postes : município
 
+note top of tecnicos
+  tecnicos ↔ postes: mesmo município
+  (regra do RBAC, sem chave estrangeira).
+end note
 note bottom of auditoria
   Só se acrescentam linhas (RNF10).
   autor = username do técnico ou "sistema";

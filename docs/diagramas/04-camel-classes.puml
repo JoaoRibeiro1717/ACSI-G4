@@ -1,7 +1,13 @@
 @startuml 04-camel-classes
+!pragma layout elk
+set separator none
+skinparam monochrome true
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 70
 ' Componente do deployment: Apache Camel (DC01) – rotas dos pipes and filters
 title Apache Camel (DC01) – rotas e EIP usados\nDiagrama de classes
-skinparam shadowing false
 skinparam classAttributeIconSize 0
 hide empty members
 
@@ -17,7 +23,7 @@ package "Apache Camel (DC01)" {
     - topicoAvisos : String
     + configure()
   }
-  note right of IncidentesRoutes : errorHandler = Dead Letter Channel\n(2 tentativas, 500 ms, mensagem original)
+  note top of IncidentesRoutes : errorHandler = Dead Letter Channel\n(2 tentativas, 500 ms, mensagem original)
 
   class AuditoriaRoutes {
     - repositorio : RegistoAuditoriaRepository
@@ -25,19 +31,26 @@ package "Apache Camel (DC01)" {
     - topicoErros : String
     + configure()
   }
-  note right of AuditoriaRoutes : tratamento de erros por defeito:\num erro aqui não volta ao DLC
+  note top of AuditoriaRoutes : tratamento de erros por defeito:\num erro aqui não volta ao DLC
 
   class "R1-publicar-incidente" as R1 <<rota>> {
     from direct:publicar-incidente
     {field} to kafka:pmpu.incidentes (chave linhaId)
+    --
+    {field} EIP: Message Translator
   }
   class "R2-gerar-avisos" as R2 <<rota>> {
     from kafka:pmpu.incidentes
     {field} to kafka:pmpu.postes.avisos (chave posteId)
+    --
+    {field} EIP: Message Translator, Idempotent Consumer,
+    {field} Splitter, Wire Tap
   }
   class "R3-entregar-avisos" as R3 <<rota>> {
     from kafka:pmpu.postes.avisos
     to bean CentralAvisos.notificar
+    --
+    {field} EIP: Message Translator
   }
   class "A1-publicar-auditoria" as A1 <<rota>> {
     from direct:auditoria
@@ -60,7 +73,9 @@ package "Apache Camel (DC01)" {
     {field} to direct:auditoria (DLQ_ERRO)
   }
 
-  package "EIP (Enterprise Integration Patterns)" {
+}
+
+package "EIP (Enterprise Integration Patterns)" {
     class "Message Channel" as MC <<EIP>> {
       endpoints direct: e kafka:
     }
@@ -83,8 +98,19 @@ package "Apache Camel (DC01)" {
       redeliveryDelay = 500 ms
       useOriginalMessage
     }
-  }
+
 }
+
+note as NotaRotas
+  As rotas (R1–R3, A1–A3, E1–E2) e os EIP não são
+  classes Java: são elementos configurados no
+  configure() de cada RouteBuilder (DSL Java do Camel).
+  Aparecem aqui como classes só para mostrar
+  a estrutura e as ligações.
+  O Wire Tap envia para A3 (direct:auditar-avisos),
+  o Dead Letter Channel para E1 (direct:erro) e
+  todas as rotas usam Message Channels (direct: e kafka:).
+end note
 
 class GeradorAvisos <<bean do P4>> {
   + validarEvento(EventoIncidente)
@@ -104,16 +130,13 @@ AuditoriaRoutes *-- A2
 AuditoriaRoutes *-- A3
 AuditoriaRoutes *-- E1
 AuditoriaRoutes *-- E2
-IncidentesRoutes ..> DLC : errorHandler
-R1 ..> MT
-R2 ..> MT
-R2 ..> IC
-R2 ..> SP
-R2 ..> WT
-R3 ..> MT
-R1 ..> MC
-DLC ..> E1 : direct:erro
-WT ..> A3 : direct:auditar-avisos
-R2 --> GeradorAvisos : validarEvento + gerar
-R3 --> CentralAvisos : notificar
+IncidentesRoutes ..> DLC
+R2 --> GeradorAvisos
+R3 --> CentralAvisos
+R1 -[hidden]down- AuditoriaRoutes
+A1 -[hidden]down- E1
+A2 -[hidden]down- E2
+MC -[hidden]down- SP
+MT -[hidden]down- WT
+IC -[hidden]down- DLC
 @enduml

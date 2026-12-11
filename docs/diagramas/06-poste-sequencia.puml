@@ -1,12 +1,15 @@
 @startuml 06-poste-sequencia
+set separator none
+skinparam monochrome true
+skinparam shadowing false
 ' Componente do deployment: Painel Digital e Heartbeat – {O3.2.2.i}
 ' Seta cheia (->) = mensagem síncrona · seta aberta (->>) = mensagem assíncrona · tracejado (-->) = resposta
 title Painel Digital e Heartbeat – {O3.2.2.i}\nO poste liga-se, recebe o estado e os avisos, perde a ligação e recupera ao religar
-skinparam shadowing false
 skinparam responseMessageBelowArrow true
 autonumber
 
-box "Painel Digital e Heartbeat {O3.2.2.i}" #F4F7FB
+participant "RedeController\n(rede {O2.1.1.d})" as RC
+box "Painel Digital e Heartbeat {O3.2.2.i}"
   participant "Ecrã da paragem\n(poste.html\nPOSTE-GMR-02)" as B
   participant "PosteController" as PC
   participant "EcraPoste\n<<ConcreteObserver>>" as E
@@ -18,8 +21,8 @@ database "Dados de Condicionamentos\ne Avisos de Paragem {O3.2.1.d}" as DB
 participant "R3 entregar-avisos\n(Apache Camel)" as R3
 
 == 1. Ligar ==
-B -> PC : GET /api/rede/postes/POSTE-GMR-02
-PC --> B : serviços e horas de passagem
+B -> RC : GET /api/rede/postes/POSTE-GMR-02
+RC --> B : serviços e horas de passagem
 B -> PC : GET /api/postes/POSTE-GMR-02/stream (EventSource)
 PC -> E : new EcraPoste(posteId, emitter)
 PC -> CA : registar(ecrã)
@@ -44,7 +47,7 @@ M -> M : regista o tempo desde o registo (RNF02 < 10 s)
 note over B : o PC da paragem perde a rede
 PC -> CA : heartbeat() (de 10 em 10 s)
 CA -> E : ping()
-E ->> B : SSE "ping"
+E ->x B : SSE "ping" (perde-se)
 note right of E : o envio falha (IOException)
 E -> CA : remover(this)
 R3 -> CA : notificar(novo AvisoPoste)

@@ -1,8 +1,14 @@
 @startuml 01-painel-classes
+!pragma layout elk
+set separator none
+skinparam monochrome true
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 60
+skinparam ranksep 70
 ' Componente do deployment: Painel Técnico e Governação (Posto de Trabalho Autárquico)
 ' Objeto 4SRS: {O3.2.1.i} Interface de Gestão de Imprevistos
 title Painel Técnico e Governação – {O3.2.1.i} Interface de Gestão de Imprevistos\nDiagrama de classes
-skinparam shadowing false
 skinparam classAttributeIconSize 0
 hide empty members
 
@@ -25,10 +31,14 @@ package "Painel Técnico e Governação {O3.2.1.i}" {
     + encerrar(id)
     + atualizar()
   }
-  note right of Painel
+  note left of Painel
     Navegador do técnico.
-    Pede a previsão sempre que o formulário muda
-    e atualiza os cartões de 2 em 2 s.
+    Pede a previsão sempre que
+    o formulário muda e atualiza
+    os cartões de 2 em 2 s.
+    Envia PedidoIncidente e
+    PedidoEncerrar ao controlador
+    (HTTP + JSON).
   end note
 
   class IncidenteController <<RestController>> {
@@ -42,13 +52,31 @@ package "Painel Técnico e Governação {O3.2.1.i}" {
     + acessoNegado(AcessoNegadoException) : Erro
     + pedidoInvalido(IllegalArgumentException) : Erro
   }
-  note right of IncidenteController
+  note left of IncidenteController
     POST /api/incidentes → 201
     POST /api/incidentes/previsao → 200
     POST /api/incidentes/{id}/encerrar → 200
     GET /api/incidentes/ativos
     403 ACESSO_NEGADO · 400 PEDIDO_INVALIDO
   end note
+}
+
+package "(P4) Imprevistos e Postes {O3.2.1.c}" {
+  interface IncidenteService <<Subject>> {
+    + registar(PedidoIncidente) : Incidente
+    + encerrar(incidenteId, tecnico) : Incidente
+  }
+  note bottom of IncidenteService
+    Protection Proxy: o Spring injeta
+    o RbacProtectionProxy (P7), que
+    verifica a jurisdição e só depois
+    chama o IncidenteServiceImpl.
+  end note
+  class GeradorAvisos {
+    + ocorrencia(PedidoIncidente) : Ocorrencia
+    + prever(Ocorrencia) : Previsao
+  }
+  class Incidente <<Entity>>
 }
 
 package "Mensagens JSON" {
@@ -112,22 +140,14 @@ package "Mensagens JSON" {
   }
 }
 
-package "(P7) Admin, RBAC e Logs {O6.1.1.c}" {
-  interface IncidenteService
-}
-package "(P4) Imprevistos e Postes {O3.2.1.c}" {
-  class GeradorAvisos
-  class Incidente
-}
-
-Painel ..> IncidenteController : HTTP + JSON
-Painel ..> PedidoIncidente : envia
-Painel ..> PedidoEncerrar : envia
-IncidenteController --> IncidenteService : registar / encerrar\n(recebe o proxy RBAC)
-IncidenteController --> GeradorAvisos : ocorrencia + prever
-IncidenteController ..> Incidente : 201 / 200
-IncidenteController ..> Previsao : 200
-IncidenteController ..> Erro : 403 / 400
+Painel ..> IncidenteController
+Painel ..> PedidoEncerrar
+Painel ..> PedidoIncidente
+IncidenteController ..> Erro
+IncidenteController ..> Previsao
+IncidenteController --> IncidenteService
+IncidenteController --> GeradorAvisos
+IncidenteController ..> Incidente
 PedidoIncidente --> TipoIncidente
 PedidoIncidente --> Ambito
 PedidoIncidente --> Sentido
