@@ -1,4 +1,5 @@
 @startuml 05-topicos-classes
+hide circle
 !pragma layout elk
 set separator none
 skinparam monochrome true
@@ -97,17 +98,17 @@ package "Mensagens (JSON)" {
     mensagemOriginal : String
     timestamp : long
   }
-  enum Acao {
+  enum Acao <<enumeration>> {
     CRIADO
     ENCERRADO
   }
-  enum Efeito {
+  enum Efeito <<enumeration>> {
     ATRASADO
     SEM_SERVICO
     AVISO
     NORMALIZADO
   }
-  enum Ambito {
+  enum Ambito <<enumeration>> {
     VIAGEM
     PERIODO
   }

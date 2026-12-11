@@ -1,4 +1,5 @@
 @startuml 02-p7-rbac-auditoria-classes
+hide circle
 !pragma layout elk
 set separator none
 skinparam monochrome true
@@ -16,7 +17,7 @@ class IncidenteController <<Client>>
 note top of IncidenteController : Painel Técnico {O3.2.1.i}
 
 package "(P4) Imprevistos e Postes {O3.2.1.c}" {
-  interface IncidenteService <<Subject>> {
+  interface IncidenteService <<interface>> <<Subject>> {
     + registar(PedidoIncidente) : Incidente
     + encerrar(incidenteId, tecnico) : Incidente
   }
@@ -48,8 +49,7 @@ package "(P7) Admin, RBAC e Logs – {O6.1.1.c} Controlador de Entidades, Acesso
     recebe sempre o proxy.
     Regra (RNF09): o técnico só altera linhas
     com pelo menos uma paragem no seu concelho.
-    Se negar, lança AcessoNegadoException
-    e não chama o serviço real.
+    Se negar, não chama o serviço real.
   end note
   class AcessoNegadoException
 }

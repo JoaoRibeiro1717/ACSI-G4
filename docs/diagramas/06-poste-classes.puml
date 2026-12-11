@@ -1,4 +1,5 @@
 @startuml 06-poste-classes
+hide circle
 !pragma layout elk
 set separator none
 skinparam monochrome true
@@ -16,7 +17,7 @@ class "R3-entregar-avisos" as R3 <<rota Camel>> {
 }
 
 package "Painel Digital e Heartbeat {O3.2.2.i}" {
-  interface ObservadorAvisos <<Observer>> {
+  interface ObservadorAvisos <<interface>> <<Observer>> {
     + TODOS : String = "*"
     + posteObservado() : String
     + atualizar(AvisoPoste)
@@ -47,11 +48,7 @@ package "Painel Digital e Heartbeat {O3.2.2.i}" {
     + ping()
     - enviar(nome, dados)
   }
-  note bottom of EcraPoste
-    Um por browser ligado (poste.html),
-    envia pelo SseEmitter do Spring.
-    Se o envio falhar, remove-se da central.
-  end note
+  note bottom of EcraPoste : um por browser ligado (poste.html);\nsai da central quando o envio SSE falha
 
   class MedidorLatencia <<ConcreteObserver>> {
     - contagem, soma, maximo, ultimo : AtomicLong

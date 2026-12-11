@@ -30,8 +30,9 @@ Os títulos e os participantes usam os nomes dos objetos 4SRS do M2.
 Todos os diagramas começam com `set separator none` (para os pontos em `{O3.2.1.i}` não criarem pacotes encaixados),
 `skinparam monochrome true` e `skinparam shadowing false`. Os diagramas de classes (01 a 06) e o modelo de dados (07)
 usam linhas retas e perpendiculares: `!pragma layout elk` (motor ELK, que já vem no `plantuml.jar`) e
-`skinparam linetype ortho`, `nodesep 60` e `ranksep 70`. Algumas ligações que já se veem nos atributos passaram para
-notas, para evitar setas cruzadas.
+`skinparam linetype ortho`, `nodesep 60` e `ranksep 70`. Também têm `hide circle` (sem os círculos C, I, E e A): as interfaces
+têm o estereótipo «interface», as enumerações «enumeration» e as classes abstratas o nome em itálico. Algumas ligações que já se veem nos atributos passaram para
+notas, para evitar setas cruzadas. As notas só explicam o que o desenho não mostra.
 
 ## Gerar os PNG
 

@@ -1,4 +1,5 @@
 @startuml 04-camel-classes
+hide circle
 !pragma layout elk
 set separator none
 skinparam monochrome true
@@ -23,7 +24,6 @@ package "Apache Camel (DC01)" {
     - topicoAvisos : String
     + configure()
   }
-  note top of IncidentesRoutes : errorHandler = Dead Letter Channel\n(2 tentativas, 500 ms, mensagem original)
 
   class AuditoriaRoutes {
     - repositorio : RegistoAuditoriaRepository
@@ -105,8 +105,6 @@ note as NotaRotas
   As rotas (R1–R3, A1–A3, E1–E2) e os EIP não são
   classes Java: são elementos configurados no
   configure() de cada RouteBuilder (DSL Java do Camel).
-  Aparecem aqui como classes só para mostrar
-  a estrutura e as ligações.
   O Wire Tap envia para A3 (direct:auditar-avisos),
   o Dead Letter Channel para E1 (direct:erro) e
   todas as rotas usam Message Channels (direct: e kafka:).

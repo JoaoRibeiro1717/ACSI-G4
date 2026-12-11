@@ -1,4 +1,5 @@
 @startuml 03-p4-imprevistos-classes
+hide circle
 !pragma layout elk
 set separator none
 skinparam monochrome true
@@ -13,7 +14,7 @@ skinparam classAttributeIconSize 0
 hide empty members
 
 package "(P4) Imprevistos e Postes {O3.2.1.c}" {
-  interface IncidenteService <<Subject>> {
+  interface IncidenteService <<interface>> <<Subject>> {
     + registar(PedidoIncidente) : Incidente
     + encerrar(incidenteId, tecnico) : Incidente
   }
@@ -102,14 +103,14 @@ package "(P4) Imprevistos e Postes {O3.2.1.c}" {
     horaPrevista : String
     novaHora : String
   }
-  enum Efeito {
+  enum Efeito <<enumeration>> {
     SEM_ALTERACAO
     ATRASADO
     SEM_SERVICO
     AVISO
     NORMALIZADO
   }
-  enum Ambito {
+  enum Ambito <<enumeration>> {
     VIAGEM
     PERIODO
   }
@@ -162,7 +163,7 @@ package "Dados de Condicionamentos e Avisos de Paragem {O3.2.1.d}" {
     encerradoEm : Long
     + encerrar(quando)
   }
-  interface IncidenteRepository <<JpaRepository>> {
+  interface IncidenteRepository <<interface>> <<JpaRepository>> {
     + findByAtivoTrueOrderByCriadoEmAsc()
     + findByAtivoTrueAndLinhaIdIn(linhas)
     + findByAtivoTrueAndFimLessThanEqual(agora)

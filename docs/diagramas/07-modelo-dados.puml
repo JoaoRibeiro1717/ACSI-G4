@@ -1,4 +1,5 @@
 @startuml 07-modelo-dados
+hide circle
 !pragma layout elk
 set separator none
 skinparam monochrome true
@@ -11,7 +12,6 @@ skinparam ranksep 70
 ' (colunas com o id da outra tabela); não há chaves estrangeiras declaradas na base de dados.
 title Base de dados (PostgreSQL) – modelo de dados
 skinparam classAttributeIconSize 0
-hide circle
 
 package "Rede – Dados de Datasets Estáticos (MAP) {O2.1.1.d}" {
   entity linhas {
@@ -108,8 +108,8 @@ tecnicos ||--o{ incidentes : registou
 tecnicos }o..o{ postes : município
 
 note top of tecnicos
-  tecnicos ↔ postes: mesmo município
-  (regra do RBAC, sem chave estrangeira).
+  RBAC: o técnico só altera linhas com
+  pelo menos uma paragem no seu município.
 end note
 note bottom of auditoria
   Só se acrescentam linhas (RNF10).
