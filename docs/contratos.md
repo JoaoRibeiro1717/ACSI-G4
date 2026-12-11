@@ -377,7 +377,7 @@ Publicada periodicamente pela rota S1 (por defeito a cada 15 s para cumprir o RN
 ```
 - `estado` ∈ `NORMAL` (marcador verde), `ATRASADO` (marcador amarelo/âmbar: `ATRASO` ou `DESVIO`), `SUPRIMIDO` (marcador vermelho: `CORTE_VIA` ou `PARAGEM_SUPRIMIDA`).
 - `fonteCalculo` ∈ `SIMULADA` (`PosicaoSimuladaStrategy`), `GPS_REAL` (`PosicaoGpsRealStrategy`).
-- `progresso` ∈ `[0.0, 1.0]` ao longo do percurso do sentido; com atraso ativo, o tempo efetivo é `decorrido − atrasoMinutos`.
+- `progresso` ∈ `[0.0, 1.0]` ao longo do percurso do sentido. O atraso só conta a partir do local do imprevisto (a mesma regra do `GeradorAvisos`): até à paragem anterior ao local o autocarro anda à hora prevista; o troço que chega ao local é feito mais devagar e, daí em diante, segue com `atrasoMinutos` de atraso.
 - Ao abrir o SSE `GET /api/simulador/stream`, o mapa recebe primeiro um evento `estado` com a lista completa em cache e depois eventos `posicao` individuais a cada atualização.
 
 ## 6. Mensagens repetidas, atrasadas e fora de ordem

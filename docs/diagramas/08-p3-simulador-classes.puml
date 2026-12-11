@@ -43,7 +43,8 @@ package "(P3) Simulador Sintético" {
   note bottom of PosicaoSimuladaStrategy
     Interpolação linear entre as paragens da linha
     com base nas partidas da BD e nos imprevistos ativos.
-    Atraso desloca o tempo efetivo (decorrido - atraso).
+    O atraso só conta a partir do local do imprevisto
+    (paragens antes do local mantêm a hora prevista).
   end note
 
   class PosicaoGpsRealStrategy <<ConcreteStrategy>> {

@@ -210,8 +210,11 @@ public class PosicaoSimuladaStrategy implements CalculadorPosicaoStrategy {
         double decorridoMin = Math.max(0.0, Duration.between(partidaDt, agora).toMillis() / 60_000.0);
         int atrasoMin = atrasoMaximo(incidentesViagem);
 
-        // O atraso faz o autocarro progredir atrás do horário previsto: tempoEfetivo = decorrido - atraso
-        double tempoEfetivo = Math.max(0.0, Math.min(duracaoTotal, decorridoMin - atrasoMin));
+        // Hora real de chegada a cada paragem (minutos desde a partida) = prevista + atraso acumulado até lá.
+        // O atraso só conta a partir do local do imprevisto (mesma regra do GeradorAvisos): as paragens
+        // antes do local mantêm a hora prevista e o troço que chega ao local é feito mais devagar.
+        double[] chegada = chegadasReais(percurso, incidentesViagem);
+        double tempoEfetivo = tempoNoHorario(percurso, chegada, decorridoMin);
 
         // Encontrar o segmento [k, k+1] em que o autocarro se encontra
         int seg = 0;
@@ -243,8 +246,11 @@ public class PosicaoSimuladaStrategy implements CalculadorPosicaoStrategy {
         EstadoAutocarro estado = determinarEstado(incidentesViagem);
         Incidente principal = incidentePrincipal(incidentesViagem);
 
-        double velocidadeKmh = calcularVelocidadeKmh(posteA.get(), posteB.get(), duracaoSeg,
-                estado, tempoEfetivo, duracaoTotal, atrasoMin);
+        int indiceB = Math.min(seg + 1, percurso.size() - 1);
+        double duracaoSegReal = chegada[indiceB] - chegada[seg];
+        boolean aEsperarNaOrigem = decorridoMin < chegada[0];
+        double velocidadeKmh = aEsperarNaOrigem ? 0.0 : calcularVelocidadeKmh(posteA.get(), posteB.get(),
+                duracaoSegReal, estado, tempoEfetivo, duracaoTotal);
 
         String destino = rede.destino(autocarro.getLinhaId(), sentido);
         String partidaTxt = partidaDt.toLocalTime().format(RedeService.HH_MM);
@@ -320,9 +326,62 @@ public class PosicaoSimuladaStrategy implements CalculadorPosicaoStrategy {
         return -1;
     }
 
-    private static double calcularVelocidadeKmh(Poste a, Poste b, int duracaoSegMin, EstadoAutocarro estado,
-                                                double tempoEfetivo, int duracaoTotal, int atrasoMin) {
-        if (duracaoSegMin <= 0 || tempoEfetivo >= duracaoTotal || (tempoEfetivo <= 0.0 && atrasoMin > 0)) {
+    /**
+     * Minutos (desde a partida) em que o autocarro chega a cada paragem do percurso: os previstos mais o
+     * maior atraso dos imprevistos cujo local está nessa paragem ou antes dela. Um imprevisto com local
+     * fora do percurso conta desde a partida.
+     */
+    static double[] chegadasReais(List<LinhaParagem> percurso, List<Incidente> incidentesViagem) {
+        double[] chegada = new double[percurso.size()];
+        for (int k = 0; k < percurso.size(); k++) {
+            int atrasoAteK = 0;
+            for (Incidente inc : incidentesViagem) {
+                int local = indiceParagem(percurso, inc.getPosteId());
+                if (local <= k) {
+                    atrasoAteK = Math.max(atrasoAteK, inc.getAtrasoMin());
+                }
+            }
+            chegada[k] = percurso.get(k).getMinutosDesdePartida() + atrasoAteK;
+        }
+        return chegada;
+    }
+
+    /**
+     * Converte o tempo real decorrido desde a partida no ponto equivalente do horário previsto
+     * (minutos previstos), por interpolação entre as chegadas reais a duas paragens seguidas.
+     */
+    static double tempoNoHorario(List<LinhaParagem> percurso, double[] chegada, double decorridoMin) {
+        int ultima = percurso.size() - 1;
+        if (decorridoMin <= chegada[0]) {
+            return percurso.get(0).getMinutosDesdePartida(); // ainda à espera na origem
+        }
+        if (decorridoMin >= chegada[ultima]) {
+            return percurso.get(ultima).getMinutosDesdePartida(); // chegou ao fim
+        }
+        for (int k = 0; k < ultima; k++) {
+            if (decorridoMin < chegada[k + 1]) {
+                double previstoA = percurso.get(k).getMinutosDesdePartida();
+                double previstoB = percurso.get(k + 1).getMinutosDesdePartida();
+                double real = chegada[k + 1] - chegada[k];
+                double fracao = real > 0 ? (decorridoMin - chegada[k]) / real : 1.0;
+                return previstoA + fracao * (previstoB - previstoA);
+            }
+        }
+        return percurso.get(ultima).getMinutosDesdePartida();
+    }
+
+    private static int indiceParagem(List<LinhaParagem> percurso, String posteId) {
+        for (int k = 0; k < percurso.size(); k++) {
+            if (percurso.get(k).getPosteId().equals(posteId)) {
+                return k;
+            }
+        }
+        return -1;
+    }
+
+    private static double calcularVelocidadeKmh(Poste a, Poste b, double duracaoSegMin, EstadoAutocarro estado,
+                                                double tempoEfetivo, int duracaoTotal) {
+        if (duracaoSegMin <= 0 || tempoEfetivo >= duracaoTotal) {
             return 0.0;
         }
         double distKm = distanciaKm(a.getLatitude(), a.getLongitude(), b.getLatitude(), b.getLongitude());

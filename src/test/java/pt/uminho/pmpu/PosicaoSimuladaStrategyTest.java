@@ -119,21 +119,37 @@ class PosicaoSimuladaStrategyTest {
                 "tecnico.braga", "Braga", inicio);
         incidentes.save(atraso);
 
-        // Às 10:25: sem atraso estaria no min 25 (depois de Taipas); com 15 min de atraso está no min 10 (Gualtar)
-        List<PosicaoAutocarro> posicoes = estrategiaSimulada.calcularPosicoes(instante(10, 25));
-
-        PosicaoAutocarro ida = encontrar(posicoes, "AA-11-BG");
+        // O atraso só conta a partir do local (Caldas das Taipas, min 22), como no GeradorAvisos:
+        // as paragens antes do local mantêm a hora prevista.
         Poste gualtar = rede.poste("POSTE-BRG-02").orElseThrow();
+        Poste taipas = rede.poste("POSTE-GMR-03").orElseThrow();
+        Poste azurem = rede.poste("POSTE-GMR-02").orElseThrow();
+
+        // Às 10:10 passa em Gualtar à hora prevista (paragem antes do local)
+        PosicaoAutocarro emGualtar = encontrar(estrategiaSimulada.calcularPosicoes(instante(10, 10)), "AA-11-BG");
+        assertEquals(gualtar.getLatitude(), emGualtar.latitude(), 0.0001);
+        assertEquals(gualtar.getLongitude(), emGualtar.longitude(), 0.0001);
+        assertEquals(0.25, emGualtar.progresso(), 0.001); // 10 / 40
+
+        // Chega às Taipas às 10:37 (10:22 + 15 min): o troço Gualtar → Taipas é feito mais devagar
+        PosicaoAutocarro emTaipas = encontrar(estrategiaSimulada.calcularPosicoes(instante(10, 37)), "AA-11-BG");
+        assertEquals(taipas.getLatitude(), emTaipas.latitude(), 0.0001);
+        assertEquals(taipas.getLongitude(), emTaipas.longitude(), 0.0001);
+        assertEquals(0.55, emTaipas.progresso(), 0.001); // 22 / 40
+
+        // Depois do local segue com +15 min: às 10:43 está a meio do troço Taipas → Azurém (min 28 previsto)
+        List<PosicaoAutocarro> posicoes = estrategiaSimulada.calcularPosicoes(instante(10, 43));
+        PosicaoAutocarro ida = encontrar(posicoes, "AA-11-BG");
 
         assertEquals(EstadoAutocarro.ATRASADO, ida.estado());
         assertEquals(15, ida.atrasoMinutos());
         assertEquals("INC-ATR-01", ida.incidenteId());
         assertNotNull(ida.detalheEstado());
         assertTrue(ida.detalheEstado().contains("15 min"));
-        assertEquals(gualtar.getLatitude(), ida.latitude(), 0.0001);
-        assertEquals(gualtar.getLongitude(), ida.longitude(), 0.0001);
-        assertEquals("POSTE-GMR-03", ida.proximaParagemId());
-        assertEquals(0.25, ida.progresso(), 0.001); // (25 - 15) / 40
+        assertEquals((taipas.getLatitude() + azurem.getLatitude()) / 2.0, ida.latitude(), 0.0001);
+        assertEquals((taipas.getLongitude() + azurem.getLongitude()) / 2.0, ida.longitude(), 0.0001);
+        assertEquals("POSTE-GMR-02", ida.proximaParagemId());
+        assertEquals(0.7, ida.progresso(), 0.001); // 28 / 40
 
         // O outro sentido da mesma linha (AA-12-BG, VOLTA) não muda
         PosicaoAutocarro volta = encontrar(posicoes, "AA-12-BG");
@@ -162,7 +178,8 @@ class PosicaoSimuladaStrategyTest {
         assertEquals(EstadoAutocarro.SUPRIMIDO, busL1.estado());
         assertEquals(10, busL1.atrasoMinutos());
         assertEquals("INC-CRT-01", busL1.incidenteId());
-        assertEquals(0.25, busL1.progresso(), 0.001); // (20 - 10) / 40
+        // O atraso conta a partir de Gualtar (local, min 10): chega lá às 10:20 em vez de 10:10
+        assertEquals(0.25, busL1.progresso(), 0.001); // 10 / 40
 
         // Outras linhas não são afetadas
         assertEquals(EstadoAutocarro.NORMAL, busL2.estado());
