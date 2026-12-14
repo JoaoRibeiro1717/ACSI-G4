@@ -5,37 +5,66 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Poste informativo – PMPU</title>
 <style>
-  :root { --ambar: #ffb000; --fundo: #0b0b0b; --linha: #1f1f1f; --alerta: #ff3b30; --ok: #34c759; }
+  /*
+   * Aspeto de painel de paragem: fundo escuro, letras grandes, uma cor para cada significado.
+   * Só fontes do sistema (a demo pode não ter internet): a Bahnschrift vem com o Windows e é da família DIN, usada em sinalética.
+   * Os tamanhos dependem da altura e da largura do ecrã, para as 8 passagens e os avisos caberem sem deslocar a página.
+   */
+  :root {
+    color-scheme: dark;
+    --fundo: #0a0a0a; --faixa: #161616; --linha: #2b2b2b;
+    --ambar: #ffb81c; --claro: #fff6e0; --suave: #c9b88f;
+    --alerta: #ff7a6e; --faixa-alerta: #b91c1c; --ok: #4ade80;
+    --margem: clamp(16px, 2.2vw, 44px);
+    --t-nome: clamp(1.5rem, min(5vh, 3.4vw), 4.5rem);
+    --t-linha: clamp(1.2rem, min(3.8vh, 2.5vw), 3.6rem);
+    --t-aviso: clamp(1.1rem, min(2.9vh, 1.9vw), 2.6rem);
+    --t-apoio: clamp(.9rem, min(2vh, 1.3vw), 1.6rem);
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--fundo); color: var(--ambar); font-family: "Consolas", "DejaVu Sans Mono", monospace; min-height: 100vh; display: flex; flex-direction: column; }
-  header { display: flex; justify-content: space-between; align-items: center; padding: 18px 28px; border-bottom: 2px solid var(--linha); }
-  #nome { font-size: 2.2rem; font-weight: bold; letter-spacing: 1px; }
-  #id { font-size: 0.9rem; opacity: .6; }
-  #relogio { font-size: 2.2rem; }
-  table { width: 100%; border-collapse: collapse; font-size: 1.7rem; }
-  th { text-align: left; font-size: 1rem; opacity: .6; padding: 12px 28px; border-bottom: 1px solid var(--linha); font-weight: normal; }
-  td { padding: 14px 28px; border-bottom: 1px solid var(--linha); }
-  td.linha { font-weight: bold; width: 110px; }
-  td.hora, th.hora { text-align: right; width: 170px; }
-  td.estado-col, th.estado-col { text-align: right; width: 300px; }
-  tr.afetada td { background: #1a0d0c; }
-  .nova { color: var(--alerta); font-weight: bold; }
-  .sem { color: var(--alerta); font-weight: bold; text-transform: uppercase; }
-  .ok { color: var(--ok); font-size: 1.3rem; }
-  .vazio { padding: 40px 28px; opacity: .6; font-size: 1.4rem; }
-  #avisos { margin-top: auto; }
-  .aviso { background: var(--alerta); color: #fff; font-size: 1.5rem; padding: 18px 28px; border-top: 2px solid #000; }
-  .aviso small { display: block; font-size: .9rem; opacity: .85; margin-top: 4px; }
-  footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 28px; font-size: .9rem; opacity: .8; border-top: 1px solid var(--linha); }
+  body { margin: 0; background: var(--fundo); color: var(--ambar); font-family: Bahnschrift, "DIN Alternate", "Segoe UI", Roboto, system-ui, sans-serif; font-variant-numeric: tabular-nums; line-height: 1.2; min-height: 100vh; display: flex; flex-direction: column; }
+
+  header { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 1.6vh var(--margem); background: var(--faixa); border-bottom: 3px solid var(--ambar); }
+  #nome { font-size: var(--t-nome); font-weight: 700; color: var(--claro); line-height: 1.1; }
+  #id { font-size: var(--t-apoio); color: var(--suave); margin-top: 2px; }
+  #relogio { font-size: calc(var(--t-nome) * 1.15); font-weight: 700; line-height: 1; white-space: nowrap; }
+
+  /* Passagens */
+  table { width: 100%; border-collapse: collapse; font-size: var(--t-linha); }
+  th { text-align: left; font-size: var(--t-apoio); font-weight: 400; color: var(--suave); padding: .9vh 12px; border-bottom: 1px solid var(--linha); }
+  td { padding: .9vh 12px; border-bottom: 1px solid var(--linha); color: var(--claro); }
+  th:first-child, td:first-child { padding-left: var(--margem); }
+  th:last-child, td:last-child { padding-right: var(--margem); }
+  td.linha { font-weight: 700; color: var(--ambar); width: 4.2em; }
+  td.hora, th.hora { text-align: right; white-space: nowrap; }
+  td.hora { width: 5em; color: var(--ambar); font-weight: 600; }
+  td.estado-col, th.estado-col { text-align: right; white-space: nowrap; }
+  td.estado-col { width: 10em; }
+  td.estado-col small { font-size: .72em; color: var(--claro); }
+  tr.afetada td { background: #2a0f0d; }
+  tr.afetada td.linha { box-shadow: inset 8px 0 0 var(--alerta); }
+  .nova { color: var(--alerta); font-weight: 700; font-size: 1.08em; }
+  .sem { color: var(--alerta); font-weight: 700; text-transform: uppercase; }
+  .ok { color: var(--ok); font-size: .82em; }
+  td.vazio { padding: 40px var(--margem); color: var(--suave); }
+
+  /* Avisos: presos ao fundo do ecrã, para nunca ficarem escondidos por baixo das passagens */
+  #avisos { margin-top: auto; position: sticky; bottom: 0; max-height: 45vh; overflow-y: auto; }
+  .aviso { background: var(--faixa-alerta); color: #fff; font-size: var(--t-aviso); font-weight: 600; line-height: 1.25; padding: 1.3vh var(--margem); border-top: 2px solid var(--fundo); }
+  .aviso small { display: block; font-size: .62em; font-weight: 400; color: #ffe1de; margin-top: 2px; }
+
+  footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: .7vh var(--margem); font-size: .95rem; color: var(--suave); background: var(--faixa); border-top: 1px solid var(--linha); }
   .estado::before { content: "●"; margin-right: 6px; }
   .ligado { color: var(--ok); } .desligado { color: var(--alerta); }
   #erro { padding: 40px; font-size: 1.5rem; }
-  #som { font: inherit; color: var(--ambar); background: none; border: 1px solid #3a3a3a; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-  #som.ativo { color: var(--ok); border-color: #1f4d2b; }
+  #som { font: inherit; color: var(--ambar); background: transparent; border: 1px solid #77705f; border-radius: 6px; min-height: 36px; padding: 4px 14px; cursor: pointer; transition: background-color .2s, border-color .2s; }
+  #som:hover { background: #2a2a2a; border-color: var(--ambar); }
+  #som:focus-visible { outline: 3px solid var(--claro); outline-offset: 2px; }
+  #som.ativo { color: var(--ok); border-color: var(--ok); }
 
   /* Hora prevista riscada: o traço desenha-se da esquerda para a direita quando o aviso chega */
-  .riscada { position: relative; opacity: .55; }
-  .riscada::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 3px; background: var(--alerta); }
+  .riscada { position: relative; opacity: .72; font-weight: 400; }
+  .riscada::after { content: ""; position: absolute; left: -2px; right: -2px; top: 48%; height: max(3px, .09em); background: var(--alerta); }
   tr.anim .riscada { animation: esbater .6s ease-out .2s both; }
   tr.anim .riscada::after { animation: riscar .6s ease-out .2s both; transform-origin: left; }
   tr.anim .nova, tr.anim .sem { display: inline-block; animation: aparecer .5s ease-out .8s both; }
@@ -43,7 +72,7 @@
   tr.anim-normal td { animation: realcar-ok 1.2s ease-in-out 2; }
   .aviso.anim { animation: entrar .5s ease-out, piscar 1s ease-in-out .5s 3; }
   @keyframes riscar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-  @keyframes esbater { from { opacity: 1; } to { opacity: .55; } }
+  @keyframes esbater { from { opacity: 1; } to { opacity: .72; } }
   @keyframes aparecer { 0% { opacity: 0; transform: scale(.6); } 70% { transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
   @keyframes realcar { 50% { background: #5c1410; } }
   @keyframes realcar-ok { 50% { background: #10331b; } }
@@ -52,26 +81,33 @@
 
   /* Telemóvel (QR code no poste): o mesmo ecrã, mais compacto */
   @media (max-width: 640px) {
-    header { padding: 12px 14px; }
-    #nome { font-size: 1.3rem; } #relogio { font-size: 1.3rem; }
-    table { font-size: 1rem; }
-    th, td { padding: 10px 8px; }
-    th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-child { padding-right: 14px; }
-    td.linha { width: 44px; } td.hora, th.hora { width: auto; } td.estado-col, th.estado-col { width: auto; }
-    .ok { font-size: .85rem; }
-    .aviso { font-size: 1rem; padding: 12px 14px; }
-    footer { flex-wrap: wrap; padding: 8px 14px; font-size: .78rem; }
+    :root { --margem: 14px; --t-nome: 1.35rem; --t-linha: 1.05rem; --t-aviso: 1rem; --t-apoio: .85rem; }
+    header { padding: 12px var(--margem); }
+    th { padding: 8px 6px; } td { padding: 9px 6px; }
+    td.linha { width: 3em; } td.hora { width: auto; } td.estado-col { width: auto; }
+    tr.afetada td.linha { box-shadow: inset 5px 0 0 var(--alerta); }
+    td.estado-col small { display: block; font-size: .8em; }
+    .ok { font-size: .92em; }
+    .aviso { padding: 10px var(--margem); }
+    .aviso small { font-size: .8em; }
+    footer { flex-wrap: wrap; padding: 8px var(--margem); font-size: .85rem; }
+    #som { min-height: 44px; }
+  }
+
+  /* Quem pediu menos movimento ao sistema operativo vê logo o estado final, sem animações */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
   }
 </style>
 </head>
 <body>
 <header>
-  <div><div id="nome">A carregar…</div><div id="id"></div></div>
+  <div><div id="nome" role="heading" aria-level="1">A carregar…</div><div id="id"></div></div>
   <div id="relogio"></div>
 </header>
 
 <table>
-  <thead><tr><th>Linha</th><th>Destino</th><th class="hora">Prevista</th><th class="estado-col">Estado</th></tr></thead>
+  <thead><tr><th scope="col">Linha</th><th scope="col">Destino</th><th scope="col" class="hora">Prevista</th><th scope="col" class="estado-col">Estado</th></tr></thead>
   <tbody id="passagens"></tbody>
 </table>
 
