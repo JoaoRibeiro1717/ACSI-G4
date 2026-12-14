@@ -6,108 +6,145 @@
 <title>Poste informativo – PMPU</title>
 <style>
   /*
-   * Aspeto de painel de paragem: fundo escuro, letras grandes, uma cor para cada significado.
+   * Painel de partidas como os das estações europeias: fundo azul-noite, letras brancas grandes, hora primeiro.
+   * A cor só aparece quando quer dizer alguma coisa: verde = a horas, âmbar = atrasado ou aviso, vermelho = sem serviço.
    * Só fontes do sistema (a demo pode não ter internet): a Bahnschrift vem com o Windows e é da família DIN, usada em sinalética.
-   * Os tamanhos dependem da altura e da largura do ecrã, para as 8 passagens e os avisos caberem sem deslocar a página.
+   *
+   * Leitura a 3–4 metros: o tamanho das letras (--t-linha) depende da altura e da largura do ecrã e de quantos avisos há,
+   * para as 8 passagens, os avisos e o rodapé caberem sempre, o maior possível.
    */
   :root {
     color-scheme: dark;
-    --fundo: #0a0a0a; --faixa: #161616; --linha: #2b2b2b;
-    --ambar: #ffb81c; --claro: #fff6e0; --suave: #c9b88f;
-    --alerta: #ff7a6e; --faixa-alerta: #b91c1c; --ok: #4ade80;
-    --margem: clamp(16px, 2.2vw, 44px);
-    --t-nome: clamp(1.5rem, min(5vh, 3.4vw), 4.5rem);
-    --t-linha: clamp(1.2rem, min(3.8vh, 2.5vw), 3.6rem);
-    --t-aviso: clamp(1.1rem, min(2.9vh, 1.9vw), 2.6rem);
-    --t-apoio: clamp(.9rem, min(2vh, 1.3vw), 1.6rem);
+    --fundo: #061634; --linha-par: #0b2150; --cabecalho: #0f2f73; --traco: #23407c;
+    --branco: #fff; --suave: #b9c9ea;
+    --verde: #5fe394; --ambar: #ffc21a; --vermelho: #c8201a;
+    --margem: clamp(14px, 2vw, 48px);
+    --t-linha: min(6vh, 3.5vw);
+    --t-aviso: min(4vh, 2.3vw);
+    --t-apoio: max(14px, min(2.3vh, 1.35vw));
   }
+  body:has(.aviso) { --t-linha: min(5.5vh, 3.4vw); }
+  body:has(.aviso:nth-child(2)) { --t-linha: min(4.8vh, 3.2vw); --t-aviso: min(3.4vh, 1.95vw); }
+  body:has(.aviso:nth-child(3)) { --t-linha: min(4.2vh, 3vw); --t-aviso: min(3vh, 1.8vw); }
+
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--fundo); color: var(--ambar); font-family: Bahnschrift, "DIN Alternate", "Segoe UI", Roboto, system-ui, sans-serif; font-variant-numeric: tabular-nums; line-height: 1.2; min-height: 100vh; display: flex; flex-direction: column; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--fundo); color: var(--branco); font-family: Bahnschrift, "DIN Alternate", "Segoe UI", Roboto, system-ui, sans-serif; font-variant-numeric: tabular-nums; line-height: 1.15; }
 
-  header { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 1.6vh var(--margem); background: var(--faixa); border-bottom: 3px solid var(--ambar); }
-  #nome { font-size: var(--t-nome); font-weight: 700; color: var(--claro); line-height: 1.1; }
-  #id { font-size: var(--t-apoio); color: var(--suave); margin-top: 2px; }
-  #relogio { font-size: calc(var(--t-nome) * 1.15); font-weight: 700; line-height: 1; white-space: nowrap; }
+  /* Cabeçalho: nome da paragem e relógio grande */
+  header { display: flex; align-items: stretch; justify-content: space-between; background: var(--cabecalho); }
+  .paragem { display: flex; align-items: center; gap: 1.4vw; padding: 1.5vh var(--margem); min-width: 0; }
+  .simbolo { flex: none; width: min(8.4vh, 6vw); height: min(8.4vh, 6vw); padding: min(1.1vh, .8vw); border-radius: 14%; background: var(--branco); color: var(--cabecalho); }
+  #nome { font-size: min(6.6vh, 4.4vw); font-weight: 700; line-height: 1.05; }
+  #id { font-size: var(--t-apoio); color: #d3defa; margin-top: .5vh; }
+  #relogio { flex: none; display: grid; place-items: center; padding: 0 var(--margem); background: var(--branco); color: var(--fundo); font-size: min(10.5vh, 7.4vw); font-weight: 700; line-height: 1; min-width: 3.1em; }
 
-  /* Passagens */
-  table { width: 100%; border-collapse: collapse; font-size: var(--t-linha); }
-  th { text-align: left; font-size: var(--t-apoio); font-weight: 400; color: var(--suave); padding: .9vh 12px; border-bottom: 1px solid var(--linha); }
-  td { padding: .9vh 12px; border-bottom: 1px solid var(--linha); color: var(--claro); }
+  /* Partidas */
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th { text-align: left; font-size: var(--t-apoio); font-weight: 400; color: var(--suave); padding: .9vh .5em; }
+  td { font-size: var(--t-linha); padding: .1em .3em 0; height: 1.42em; border-top: 1px solid var(--traco); white-space: nowrap; }
   th:first-child, td:first-child { padding-left: var(--margem); }
   th:last-child, td:last-child { padding-right: var(--margem); }
-  td.linha { font-weight: 700; color: var(--ambar); width: 4.2em; }
-  td.hora, th.hora { text-align: right; white-space: nowrap; }
-  td.hora { width: 5em; color: var(--ambar); font-weight: 600; }
-  td.estado-col, th.estado-col { text-align: right; white-space: nowrap; }
-  td.estado-col { width: 10em; }
-  td.estado-col small { font-size: .72em; color: var(--claro); }
-  tr.afetada td { background: #2a0f0d; }
-  tr.afetada td.linha { box-shadow: inset 8px 0 0 var(--alerta); }
-  .nova { color: var(--alerta); font-weight: 700; font-size: 1.08em; }
-  .sem { color: var(--alerta); font-weight: 700; text-transform: uppercase; }
-  .ok { color: var(--ok); font-size: .82em; }
-  td.vazio { padding: 40px var(--margem); color: var(--suave); }
+  tbody tr:nth-child(odd) td { background: var(--linha-par); }
+  .col-hora { width: 14%; } .col-linha { width: 10%; } .col-estado { width: 30%; }
+  td.hora { font-weight: 700; }
+  td.destino { overflow: hidden; text-overflow: ellipsis; }
+  td.estado-col, th.estado-col { text-align: right; }
+  .placa { display: inline-block; min-width: 1.75em; padding: .06em .25em; border-radius: .16em; background: var(--branco); color: var(--fundo); font-weight: 700; font-size: .86em; line-height: 1.1; text-align: center; vertical-align: .05em; }
+  .ok { color: var(--verde); font-size: .8em; }
+  .nova { color: var(--ambar); font-weight: 700; }
+  .mais { color: var(--ambar); font-size: .62em; margin-left: .3em; }
+  .sem { display: inline-block; background: var(--vermelho); color: var(--branco); font-weight: 700; font-size: .74em; line-height: 1.2; text-transform: uppercase; padding: .1em .45em; border-radius: .16em; }
+  tr.afetada td:first-child { box-shadow: inset .22em 0 0 var(--ambar); }
+  tr.corte td:first-child { box-shadow: inset .22em 0 0 #ff6257; }
+  tr.corte .destino { color: var(--suave); }
+  td.vazio { padding: 1.2em var(--margem); color: var(--suave); white-space: normal; }
 
-  /* Avisos: presos ao fundo do ecrã, para nunca ficarem escondidos por baixo das passagens */
-  #avisos { margin-top: auto; position: sticky; bottom: 0; max-height: 45vh; overflow-y: auto; }
-  .aviso { background: var(--faixa-alerta); color: #fff; font-size: var(--t-aviso); font-weight: 600; line-height: 1.25; padding: 1.3vh var(--margem); border-top: 2px solid var(--fundo); }
-  .aviso small { display: block; font-size: .62em; font-weight: 400; color: #ffe1de; margin-top: 2px; }
+  /* Avisos: faixa presa ao fundo. Âmbar (letras pretas) = atraso ou aviso; vermelho (letras brancas) = sem serviço */
+  #avisos { margin-top: auto; position: sticky; bottom: 0; max-height: 46vh; overflow: hidden auto; }
+  .aviso { position: relative; overflow: hidden; display: flex; align-items: center; gap: .7em; padding: 1.1vh var(--margem); background: var(--ambar); color: #14100a; font-size: var(--t-aviso); font-weight: 600; line-height: 1.2; border-top: 3px solid var(--fundo); }
+  .aviso.SEM_SERVICO { background: var(--vermelho); color: var(--branco); }
+  .aviso svg { flex: none; width: 1.9em; height: 1.9em; }
+  .aviso > * { position: relative; z-index: 1; } /* por cima da luz da animação */
+  .aviso .texto { flex: 1; min-width: 0; text-wrap: pretty; }
+  .aviso small { flex: none; font-size: max(13px, .5em); font-weight: 400; }
 
-  footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: .7vh var(--margem); font-size: .95rem; color: var(--suave); background: var(--faixa); border-top: 1px solid var(--linha); }
-  .estado::before { content: "●"; margin-right: 6px; }
-  .ligado { color: var(--ok); } .desligado { color: var(--alerta); }
-  #erro { padding: 40px; font-size: 1.5rem; }
-  #som { font: inherit; color: var(--ambar); background: transparent; border: 1px solid #77705f; border-radius: 6px; min-height: 36px; padding: 4px 14px; cursor: pointer; transition: background-color .2s, border-color .2s; }
-  #som:hover { background: #2a2a2a; border-color: var(--ambar); }
-  #som:focus-visible { outline: 3px solid var(--claro); outline-offset: 2px; }
-  #som.ativo { color: var(--ok); border-color: var(--ok); }
+  footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 5px var(--margem); min-height: 46px; font-size: max(14px, min(2vh, 1.1vw)); color: var(--suave); background: #030c20; }
+  footer > * { flex: 1 1 0; }
+  #ultimo { text-align: right; }
+  .estado::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .5em; border-radius: 50%; border: .14em solid currentColor; }
+  .estado.ligado { color: var(--verde); } .estado.ligado::before { background: currentColor; }
+  .estado.desligado { color: var(--ambar); font-weight: 600; }
+  #som { flex: none; font: inherit; color: var(--branco); background: #14295a; border: 1px solid #7d95c9; border-radius: 6px; min-height: 36px; padding: 4px 16px; cursor: pointer; transition: background-color .2s; }
+  #som:hover { background: #21407f; }
+  #som:focus-visible { outline: 3px solid var(--ambar); outline-offset: 2px; }
+  #som.ativo { color: var(--verde); border-color: var(--verde); }
+  #erro { padding: 40px; font-size: 1.6rem; }
 
   /* Hora prevista riscada: o traço desenha-se da esquerda para a direita quando o aviso chega */
-  .riscada { position: relative; opacity: .72; font-weight: 400; }
-  .riscada::after { content: ""; position: absolute; left: -2px; right: -2px; top: 48%; height: max(3px, .09em); background: var(--alerta); }
-  tr.anim .riscada { animation: esbater .6s ease-out .2s both; }
+  .riscada { position: relative; display: inline-block; color: var(--suave); font-weight: 400; }
+  .riscada::after { content: ""; position: absolute; left: -.08em; right: -.08em; top: 47%; height: max(3px, .09em); background: var(--ambar); }
+  .corte .riscada::after { background: #ff6257; }
+
+  /* Chegada de um aviso: a faixa sobe, o ícone pulsa e uma luz percorre-a; na tabela, as passagens afetadas acendem */
   tr.anim .riscada::after { animation: riscar .6s ease-out .2s both; transform-origin: left; }
   tr.anim .nova, tr.anim .sem { display: inline-block; animation: aparecer .5s ease-out .8s both; }
   tr.anim td { animation: realcar 1.2s ease-in-out 3; }
+  tr.anim.corte td { animation-name: realcar-corte; }
   tr.anim-normal td { animation: realcar-ok 1.2s ease-in-out 2; }
-  .aviso.anim { animation: entrar .5s ease-out, piscar 1s ease-in-out .5s 3; }
+  .aviso.anim { animation: entrar .6s cubic-bezier(.2, .9, .3, 1); }
+  .aviso.anim svg { animation: pulsar .8s ease-in-out .6s 6; }
+  .aviso.anim::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, .55) 50%, transparent 65%); transform: translateX(-100%); animation: luz 1.5s ease-in-out .6s 3; pointer-events: none; }
   @keyframes riscar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-  @keyframes esbater { from { opacity: 1; } to { opacity: .72; } }
-  @keyframes aparecer { 0% { opacity: 0; transform: scale(.6); } 70% { transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
-  @keyframes realcar { 50% { background: #5c1410; } }
-  @keyframes realcar-ok { 50% { background: #10331b; } }
-  @keyframes entrar { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
-  @keyframes piscar { 50% { opacity: .35; } }
+  @keyframes aparecer { 0% { opacity: 0; transform: scale(.6); } 70% { transform: scale(1.1); } 100% { opacity: 1; transform: scale(1); } }
+  @keyframes realcar { 50% { background-color: #5c4a14; } }
+  @keyframes realcar-corte { 50% { background-color: #6b1a22; } }
+  @keyframes realcar-ok { 50% { background-color: #11573a; } }
+  @keyframes entrar { from { transform: translateY(100%); } to { transform: none; } }
+  @keyframes pulsar { 50% { transform: scale(1.22); } }
+  @keyframes luz { to { transform: translateX(100%); } }
 
-  /* Telemóvel (QR code no poste): o mesmo ecrã, mais compacto */
-  @media (max-width: 640px) {
-    :root { --margem: 14px; --t-nome: 1.35rem; --t-linha: 1.05rem; --t-aviso: 1rem; --t-apoio: .85rem; }
-    header { padding: 12px var(--margem); }
-    th { padding: 8px 6px; } td { padding: 9px 6px; }
-    td.linha { width: 3em; } td.hora { width: auto; } td.estado-col { width: auto; }
-    tr.afetada td.linha { box-shadow: inset 5px 0 0 var(--alerta); }
-    td.estado-col small { display: block; font-size: .8em; }
-    .ok { font-size: .92em; }
-    .aviso { padding: 10px var(--margem); }
-    .aviso small { font-size: .8em; }
-    footer { flex-wrap: wrap; padding: 8px var(--margem); font-size: .85rem; }
+  /* Telemóvel (QR code no poste): o mesmo painel, mais compacto */
+  @media (max-width: 700px) {
+    :root, body:has(.aviso), body:has(.aviso:nth-child(2)), body:has(.aviso:nth-child(3)) { --margem: 12px; --t-linha: 1.1rem; --t-aviso: 1rem; --t-apoio: .85rem; }
+    .paragem { gap: 10px; padding-block: 12px; }
+    .simbolo { width: 38px; height: 38px; padding: 6px; border-radius: 7px; }
+    #nome { font-size: 1.3rem; }
+    #relogio { font-size: 1.75rem; }
+    table { table-layout: auto; }
+    .col-hora, .col-linha, .col-estado { width: auto; }
+    td { height: 3rem; padding-inline: 5px; } th { padding: 8px 5px; }
+    td.destino { white-space: normal; width: 99%; line-height: 1.15; }
+    .mais { display: block; margin: 0; font-size: .8em; line-height: 1.1; }
+    .ok { font-size: .88em; } .sem { font-size: .76em; padding: .2em .4em; }
+    #avisos { max-height: 50vh; }
+    .aviso { padding-block: 10px; flex-wrap: wrap; row-gap: 2px; }
+    .aviso .texto { flex-basis: calc(100% - 3em); }
+    .aviso small { margin-left: 2.6rem; }
+    footer { flex-wrap: wrap; padding-block: 8px; }
+    footer > * { flex: 0 1 auto; }
+    #ultimo { flex-basis: 100%; text-align: left; }
+    #ultimo:empty { display: none; }
     #som { min-height: 44px; }
   }
 
   /* Quem pediu menos movimento ao sistema operativo vê logo o estado final, sem animações */
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
+    .aviso.anim::after { display: none; }
   }
 </style>
 </head>
 <body>
 <header>
-  <div><div id="nome" role="heading" aria-level="1">A carregar…</div><div id="id"></div></div>
+  <div class="paragem">
+    <svg class="simbolo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="15" rx="2.5"/><path d="M4 12h16M12 3v9M7 18v3M17 18v3M8 15h.01M16 15h.01"/></svg>
+    <div><div id="nome" role="heading" aria-level="1">A carregar…</div><div id="id"></div></div>
+  </div>
   <div id="relogio"></div>
 </header>
 
 <table>
-  <thead><tr><th scope="col">Linha</th><th scope="col">Destino</th><th scope="col" class="hora">Prevista</th><th scope="col" class="estado-col">Estado</th></tr></thead>
+  <thead><tr><th scope="col" class="col-hora">Hora</th><th scope="col" class="col-linha">Linha</th><th scope="col">Destino</th><th scope="col" class="col-estado estado-col">Estado</th></tr></thead>
   <tbody id="passagens"></tbody>
 </table>
 
@@ -129,6 +166,10 @@
   const vistos = new Set();      // avisoId já tratados (ignora repetidos)
   // Passagens a animar (o aviso que acabou de chegar): chaves "linha|sentido|hora" até ao instante "ate"
   let destaque = { chaves: new Set(), normal: false, incidenteId: null, ate: 0 };
+
+  // Ícones da faixa de avisos (âmbar: atenção; vermelho: sentido proibido)
+  const ICONE_AVISO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 1.8 20.5h20.4z"/><path d="M12 10v4.5M12 17.5h.01"/></svg>';
+  const ICONE_CORTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M6.5 12h11" stroke-width="4"/></svg>';
 
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const paraMin = hhmm => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
@@ -178,19 +219,20 @@
       : linhas.map(({ s, a, h }) => {
           let prevista = h, estado = `<span class="ok">A horas</span>`, classe = "";
           if (a?.semServico) {
-            prevista = `<span class="riscada">${h}</span>`; estado = `<span class="sem">Sem serviço</span>`; classe = "afetada";
+            prevista = `<span class="riscada">${h}</span>`; estado = `<span class="sem">Sem serviço</span>`; classe = "afetada corte";
           } else if (a?.atraso > 0) {
-            prevista = `<span class="riscada">${h}</span>`; estado = `<span class="nova">${a.nova}</span> <small>(+${a.atraso} min)</small>`; classe = "afetada";
+            prevista = `<span class="riscada">${h}</span>`; estado = `<span class="nova">${a.nova}</span><span class="mais">+${a.atraso} min</span>`; classe = "afetada";
           } else if (a?.aviso) {
             estado = `<span class="nova">Ver aviso</span>`; classe = "afetada";
           }
           if (animar && destaque.chaves.has(chave(s.linhaId, s.sentido, h))) classe += destaque.normal ? " anim-normal" : " anim";
-          return `<tr class="${classe}"><td class="linha">${esc(s.linhaId)}</td><td>${esc(s.destino)}</td>
-            <td class="hora">${prevista}</td><td class="estado-col">${estado}</td></tr>`;
+          return `<tr class="${classe}"><td class="hora">${prevista}</td><td class="linha"><span class="placa">${esc(s.linhaId)}</span></td>
+            <td class="destino">${esc(s.destino)}</td><td class="estado-col">${estado}</td></tr>`;
         }).join("");
 
     document.getElementById("avisos").innerHTML = [...avisos.values()].map(v =>
-      `<div class="aviso ${animar && !destaque.normal && v.incidenteId === destaque.incidenteId ? "anim" : ""}">⚠ ${esc(v.mensagem)}<small>${esc(v.incidenteId)}</small></div>`).join("");
+      `<div class="aviso ${esc(v.efeito)} ${animar && !destaque.normal && v.incidenteId === destaque.incidenteId ? "anim" : ""}">${v.efeito === "SEM_SERVICO" ? ICONE_CORTE : ICONE_AVISO}
+        <span class="texto">${esc(v.mensagem)}</span><small>${esc(v.incidenteId)}</small></div>`).join("");
   }
 
   function tratar(aviso) {
