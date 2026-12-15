@@ -72,7 +72,7 @@
   footer > * { flex: 1 1 0; }
   #ultimo { text-align: right; }
   .estado::before { content: ""; display: inline-block; width: .7em; height: .7em; margin-right: .5em; border-radius: 50%; border: .14em solid currentColor; }
-  .estado.ligado { color: var(--verde); } .estado.ligado::before { background: currentColor; }
+  .estado.ligado { visibility: hidden; } /* com ligação não se mostra nada; só se avisa quando ela falha */
   .estado.desligado { color: var(--ambar); font-weight: 600; }
   #som { flex: none; font: inherit; color: var(--branco); background: #14295a; border: 1px solid #7d95c9; border-radius: 6px; min-height: 36px; padding: 4px 16px; cursor: pointer; transition: background-color .2s; }
   #som:hover { background: #21407f; }

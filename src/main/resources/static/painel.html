@@ -7,9 +7,13 @@
 <!-- Leaflet 1.9.4 guardado no projeto (vendor/): a demo funciona mesmo sem internet no hotspot -->
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <script src="vendor/leaflet/leaflet.js"></script>
+<script>
+  // Tema guardado neste browser (escuro por omissão). Corre antes de a página aparecer, para não piscar ao abrir.
+  document.documentElement.dataset.tema = localStorage.getItem("pmpu.tema") === "claro" ? "claro" : "escuro";
+</script>
 <style>
   /*
-   * Centro de operações: tema escuro, indicadores grandes no topo, mapa ao centro, registo à esquerda e eventos à direita.
+   * Centro de operações: tema escuro por omissão (claro em :root[data-tema=claro]), indicadores grandes no topo, mapa ao centro, registo à esquerda e eventos à direita.
    * Cores com significado: verde = normal/ligado, âmbar = atrasado, vermelho = corte/negado. O azul-claro é só para o que se pode clicar.
    * Só fontes do sistema (a demo pode não ter internet).
    */
@@ -20,10 +24,26 @@
     --azul: #63b3ff; --azul-escuro: #8dc8ff; --azul-claro: #14304f; --sobre-azul: #04172b;
     --verde: #3ddc84; --verde-claro: #0f3526; --ambar: #ffba3a; --ambar-claro: #3b2c0c;
     --vermelho: #ff7b70; --vermelho-forte: #c8201a; --vermelho-claro: #43191b;
+    --ambar-forte: #ffba3a; --verde-forte: #3ddc84; /* fundos com letras pretas: iguais nos dois temas */
+    --ambar-texto: #ffd58a; --vermelho-texto: #ffb1aa; --ambar-borda: #7a5a17; --vermelho-borda: #8f332f;
+    --trilho: #40587d; --barra: #3c5073; --brilho: 234, 241, 251;
+    --mapa: #0b1c3a; --mapa-grelha: #16233a; --mapa-texto: #d3def0; --mapa-halo: #0a1322; --mapa-legenda: rgba(7, 13, 24, .85);
     --neutro: #223047; --raio: 8px; --gap: 10px; --topo: 84px;
     --num: Bahnschrift, "DIN Alternate", "Segoe UI", Roboto, system-ui, sans-serif;
   }
-  * { box-sizing: border-box; scrollbar-color: #3c5073 transparent; scrollbar-width: thin; }
+  :root[data-tema=claro] {
+    color-scheme: light;
+    --fundo: #e9eef5; --painel: #fff; --relevo: #f4f7fb; --linha: #d3dce8; --contorno: #74859e;
+    --texto: #0f1b2d; --suave: #4a5a72;
+    --azul: #0b5cad; --azul-escuro: #084683; --azul-claro: #dcebfb; --sobre-azul: #fff;
+    --verde: #166534; --verde-claro: #dcf5e5; --ambar: #8a4b00; --ambar-claro: #fff0cc;
+    --vermelho: #b42318; --vermelho-claro: #fde4e1;
+    --ambar-texto: #6b3f0a; --vermelho-texto: #9a1c13; --ambar-borda: #d9a441; --vermelho-borda: #dc8a83;
+    --trilho: #a9b8cc; --barra: #a9b8cc; --brilho: 15, 27, 45;
+    --mapa: #eef2f7; --mapa-grelha: #dbe3ee; --mapa-texto: #24344d; --mapa-halo: #fff; --mapa-legenda: rgba(255, 255, 255, .88);
+    --neutro: #e2e9f2;
+  }
+  * { box-sizing: border-box; scrollbar-color: var(--barra) transparent; scrollbar-width: thin; }
   /* "hidden" tem de ganhar a regras como .campo { display: flex } (senão o campo escondido continua visível) */
   [hidden] { display: none !important; }
   html { scroll-behavior: smooth; }
@@ -54,11 +74,17 @@
   .indicador:is([data-estado=ambar], [data-estado=vermelho]) :is(.nome, .detalhe) { color: var(--texto); }
   /* Nos autocarros a cor vai para o texto "n afetados": o total não é um problema */
   #ind-autocarros .valor { color: var(--texto); } #ind-autocarros .detalhe { font-weight: 600; }
-  #ind-autocarros[data-estado=verde] .detalhe { color: var(--verde); font-weight: 400; } #ind-autocarros[data-estado=ambar] .detalhe { color: var(--ambar); } #ind-autocarros[data-estado=vermelho] .detalhe { color: #ffb1aa; }
+  #ind-autocarros[data-estado=verde] .detalhe { color: var(--verde); font-weight: 400; } #ind-autocarros[data-estado=ambar] .detalhe { color: var(--ambar); } #ind-autocarros[data-estado=vermelho] .detalhe { color: var(--vermelho-texto); }
   .sessao { display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 8px 20px; font-size: .82rem; color: var(--suave); }
   .sessao b { color: var(--texto); font-weight: 600; }
   .sessao select { width: 200px; min-height: 34px; background: var(--relevo); border: 1px solid var(--contorno); color: var(--texto); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
   .sessao select:hover { border-color: var(--azul); }
+  .sessao .linha-sessao { display: flex; gap: 6px; }
+  .btn-tema { flex: none; display: grid; place-items: center; width: 34px; min-height: 34px; padding: 0; background: var(--relevo); color: var(--texto); border: 1px solid var(--contorno); border-radius: 6px; cursor: pointer; transition: background-color .2s, border-color .2s; }
+  .btn-tema:hover { background: var(--azul-claro); border-color: var(--azul); }
+  .btn-tema svg { width: 18px; height: 18px; }
+  /* Mostra o tema para onde se muda: sol no escuro, lua no claro */
+  [data-tema=escuro] .btn-tema .lua, [data-tema=claro] .btn-tema .sol { display: none; }
 
   /* ---------- Grelha: registo | mapa | imprevistos + eventos; paragens por baixo ---------- */
   main {
@@ -110,7 +136,7 @@
   .campo input[type=number], textarea, select.fim, .sub select, .sub input[type=time] { min-height: 36px; padding: 5px 9px; border: 1px solid var(--contorno); border-radius: 6px; background: var(--fundo); }
   .campo input[type=number] { width: 84px; }
   textarea { display: block; width: 100%; min-height: 54px; resize: vertical; }
-  textarea::placeholder { color: #8fa1bd; opacity: 1; }
+  textarea::placeholder { color: var(--suave); opacity: 1; }
   :is(.campo input, textarea, select.fim, .sub select, .sub input):hover { border-color: var(--azul); }
   .dica { font-size: .82rem; color: var(--suave); margin: 7px 0 0; }
   .dica.alerta { color: var(--ambar); background: var(--ambar-claro); padding: 7px 10px; border-radius: 6px; font-weight: 600; }
@@ -126,18 +152,18 @@
   /* Percurso (escolha da paragem pela ordem), como num diagrama de linha */
   .percurso { list-style: none; margin: 0; padding: 0; }
   .percurso li { position: relative; }
-  .percurso li::before { content: ""; position: absolute; left: 14px; top: 0; bottom: 0; width: 4px; background: #40587d; z-index: 1; }
+  .percurso li::before { content: ""; position: absolute; left: 14px; top: 0; bottom: 0; width: 4px; background: var(--trilho); z-index: 1; }
   .percurso li:first-child::before { top: 50%; }
   .percurso li:last-child::before { bottom: 50%; }
   .percurso input { position: absolute; opacity: 0; pointer-events: none; }
   .percurso label { position: relative; display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 3px 8px; border-radius: 6px; cursor: pointer; font-size: .9rem; line-height: 1.2; }
   .percurso label:hover { background: rgba(99, 179, 255, .1); }
-  .percurso .ponto { position: relative; z-index: 2; width: 16px; height: 16px; border-radius: 50%; background: var(--painel); border: 3px solid #a3b4cd; flex: none; }
+  .percurso .ponto { position: relative; z-index: 2; width: 16px; height: 16px; border-radius: 50%; background: var(--painel); border: 3px solid var(--suave); flex: none; }
   .percurso .p-nome { flex: 1; min-width: 0; }
   .percurso .p-nome small { display: none; } /* o município já está no nome da paragem */
   .percurso .p-min { color: var(--suave); font-size: .82rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .percurso input:checked + label { background: var(--azul-claro); font-weight: 600; }
-  .percurso input:checked + label .ponto { background: var(--azul); border-color: #fff; }
+  .percurso input:checked + label .ponto { background: var(--azul); border-color: var(--texto); }
   .percurso li.troco label { background: var(--vermelho-claro); }
   .percurso li.troco .ponto { background: var(--vermelho); border-color: var(--vermelho); }
   .percurso input:focus-visible + label { outline: 2px solid var(--texto); outline-offset: -1px; }
@@ -158,7 +184,7 @@
   .previa tr.igual td { color: var(--suave); font-weight: 400; }
   .previa s { color: var(--suave); }
   .previa .nova { color: var(--ambar); font-weight: 700; }
-  .ecra { margin: 5px 0 2px; background: var(--ambar); color: #14100a; border-radius: 4px; padding: 5px 9px; font: 600 .82rem/1.35 var(--num); }
+  .ecra { margin: 5px 0 2px; background: var(--ambar-forte); color: #14100a; border-radius: 4px; padding: 5px 9px; font: 600 .82rem/1.35 var(--num); }
   .ecra::before { content: "⚠ "; }
   .ecra.SEM_SERVICO { background: var(--vermelho-forte); color: #fff; }
   .efeito, .estado-chip { display: inline-block; font-size: .78rem; padding: 1px 8px; border-radius: 4px; font-weight: 600; white-space: nowrap; }
@@ -193,7 +219,7 @@
   .abas-lista button[role="tab"][aria-selected="true"] { color: var(--azul); box-shadow: inset 0 -3px 0 var(--azul); }
   .sse-badge { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; font-size: .82rem; font-weight: 600; color: var(--suave); }
   .sse-badge::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
-  .sse-badge.on { color: var(--verde); } .sse-badge.on::before { animation: vivo 2s ease-out infinite; }
+  .sse-badge.on { display: none; } /* com ligação não se mostra nada; só se avisa quando ela falha */
   .sse-badge.off { color: var(--ambar); }
   @keyframes vivo { from { box-shadow: 0 0 0 0 rgba(61, 220, 132, .6); } 70%, to { box-shadow: 0 0 0 8px rgba(61, 220, 132, 0); } }
 
@@ -207,32 +233,33 @@
   .legenda-mapa { display: flex; align-items: center; gap: 2px 12px; flex-wrap: wrap; font-size: .82rem; color: var(--suave); }
   .leg-item { display: inline-flex; align-items: center; gap: 5px; }
   .leg-bola { width: 10px; height: 10px; border-radius: 50%; }
-  .leg-bola.normal { background: var(--verde); } .leg-bola.atrasado { background: var(--ambar); } .leg-bola.suprimido { background: #e5352b; }
+  .leg-bola.normal { background: var(--verde-forte); } .leg-bola.atrasado { background: var(--ambar-forte); } .leg-bola.suprimido { background: #e5352b; }
 
-  .mapa-caixa { flex: 1; width: 100%; min-height: 300px; background: #0b1c3a; z-index: 1; font-family: inherit; }
+  .mapa-caixa { flex: 1; width: 100%; min-height: 300px; background: var(--mapa); z-index: 1; font-family: inherit; }
   /* O mapa do OpenStreetMap é claro: inverte-se para o tema escuro (só as imagens de fundo, não as linhas nem os autocarros) */
   .mapa-caixa .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.25) brightness(.95); opacity: .62; }
+  [data-tema=claro] .mapa-caixa .leaflet-tile-pane { filter: saturate(.55); opacity: .85; }
   /* Sem internet: sem o mapa de fundo do OpenStreetMap, ficam as linhas, as paragens e os autocarros */
-  .mapa-caixa.sem-fundo { background-image: linear-gradient(#16233a 1px, transparent 1px), linear-gradient(90deg, #16233a 1px, transparent 1px); background-size: 40px 40px; }
+  .mapa-caixa.sem-fundo { background-image: linear-gradient(var(--mapa-grelha) 1px, transparent 1px), linear-gradient(90deg, var(--mapa-grelha) 1px, transparent 1px); background-size: 40px 40px; }
   /* Nomes das cidades: só sem internet, porque o mapa de fundo já os traz escritos */
-  .etiqueta-cidade { background: none; border: 0; box-shadow: none; margin-top: -26px; color: #d3def0; font: 600 14px/1 var(--num); text-shadow: 0 0 4px #0a1322, 0 0 4px #0a1322, 0 0 4px #0a1322; visibility: hidden; }
+  .etiqueta-cidade { background: none; border: 0; box-shadow: none; margin-top: -26px; color: var(--mapa-texto); font: 600 14px/1 var(--num); text-shadow: 0 0 4px var(--mapa-halo), 0 0 4px var(--mapa-halo), 0 0 4px var(--mapa-halo); visibility: hidden; }
   .sem-fundo .etiqueta-cidade { visibility: visible; }
   .etiqueta-cidade::before { display: none; }
   .mapa-offline { display: grid; place-items: center; height: 100%; padding: 20px; text-align: center; color: var(--suave); }
   .mapa-caixa .leaflet-bar { border-color: var(--contorno); }
   .mapa-caixa .leaflet-bar a { background: var(--painel); color: var(--texto); border-color: var(--linha); }
   .mapa-caixa .leaflet-bar a:hover { background: var(--relevo); }
-  .mapa-caixa .leaflet-control-attribution { background: rgba(7, 13, 24, .85); color: var(--suave); }
+  .mapa-caixa .leaflet-control-attribution { background: var(--mapa-legenda); color: var(--suave); }
   .mapa-caixa .leaflet-control-attribution a { color: var(--azul); }
-  .mapa-caixa .leaflet-popup-content-wrapper, .mapa-caixa .leaflet-popup-tip { background: var(--painel); color: var(--texto); box-shadow: 0 0 0 1px var(--contorno), 0 6px 20px rgba(0, 0, 0, .6); }
+  .mapa-caixa .leaflet-popup-content-wrapper, .mapa-caixa .leaflet-popup-tip { background: var(--painel); color: var(--texto); box-shadow: 0 0 0 1px var(--contorno), 0 6px 20px rgba(0, 0, 0, .35); }
   .mapa-caixa .leaflet-popup-content-wrapper { border-radius: var(--raio); }
   .mapa-caixa a.leaflet-popup-close-button { color: var(--texto); }
   .mapa-caixa .leaflet-tooltip:not(.etiqueta-cidade) { background: var(--painel); color: var(--texto); border-color: var(--contorno); }
   .mapa-caixa .leaflet-tooltip-top:not(.etiqueta-cidade)::before { border-top-color: var(--contorno); }
 
   .bus-pin { display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 42px; height: 24px; padding: 0 6px; border-radius: 5px; color: #04140b; font: 700 13px/1 var(--num); border: 2px solid #070d18; white-space: nowrap; }
-  .bus-pin.NORMAL { background: var(--verde); }
-  .bus-pin.ATRASADO { background: var(--ambar); --pulso: 255, 186, 58; animation: pulso-bus 1.6s infinite; }
+  .bus-pin.NORMAL { background: var(--verde-forte); }
+  .bus-pin.ATRASADO { background: var(--ambar-forte); --pulso: 255, 186, 58; animation: pulso-bus 1.6s infinite; }
   .bus-pin.SUPRIMIDO { background: #d92d20; color: #fff; --pulso: 255, 90, 78; animation: pulso-bus 1.2s infinite; }
   @keyframes pulso-bus { from { box-shadow: 0 0 0 0 rgba(var(--pulso), .75); } 70%, to { box-shadow: 0 0 0 11px rgba(var(--pulso), 0); } }
 
@@ -261,9 +288,9 @@
   .cartao .cab h3 { font-size: .95rem; flex: 1; min-width: 0; }
   .cartao .meta { color: var(--suave); font-size: .82rem; margin-top: 3px; }
   .cartao .msg { margin-top: 5px; font-size: .88rem; }
-  .imprevisto { border-color: #7a5a17; }
-  .imprevisto:has(.corte) { border-color: #8f332f; }
-  .tipo-chip { display: inline-flex; align-items: center; gap: 5px; font-size: .82rem; background: var(--ambar); color: #1c1300; padding: 2px 9px; border-radius: 4px; font-weight: 700; margin-right: 6px; }
+  .imprevisto { border-color: var(--ambar-borda); }
+  .imprevisto:has(.corte) { border-color: var(--vermelho-borda); }
+  .tipo-chip { display: inline-flex; align-items: center; gap: 5px; font-size: .82rem; background: var(--ambar-forte); color: #1c1300; padding: 2px 9px; border-radius: 4px; font-weight: 700; margin-right: 6px; }
   .tipo-chip.corte { background: var(--vermelho-forte); color: #fff; }
   .tipo-chip svg { width: 15px; height: 15px; }
 
@@ -273,21 +300,21 @@
   .registo { list-style: none; margin: 0; padding: 0; font-size: .88rem; }
   .registo li { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 10px; padding-bottom: 14px; overflow-wrap: anywhere; line-height: 1.35; }
   .registo li.vazio { display: block; }
-  .registo li:not(:last-child, .vazio)::before { content: ""; position: absolute; left: 11px; top: 24px; bottom: 0; width: 2px; background: #40587d; }
+  .registo li:not(:last-child, .vazio)::before { content: ""; position: absolute; left: 11px; top: 24px; bottom: 0; width: 2px; background: var(--trilho); }
   .registo time { grid-column: 2; grid-row: 1; font: 400 .82rem/1.5 var(--num); color: var(--suave); font-variant-numeric: tabular-nums; }
   .registo .ico { grid-column: 1; grid-row: 1 / span 2; }
   .registo li > span:last-child { grid-column: 2; }
   .ico { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: .85rem; font-weight: 700; }
-  .ico.reg { background: var(--ambar); color: #1c1300; }
+  .ico.reg { background: var(--ambar-forte); color: #1c1300; }
   .ico.env { background: var(--azul-claro); color: var(--azul); }
   .ico.neg, .ico.err { background: var(--vermelho-forte); color: #fff; }
   .ico.enc { background: var(--verde-claro); color: var(--verde); }
-  .registo li:has(.neg, .err) > span:last-child { color: #ffb1aa; }
+  .registo li:has(.neg, .err) > span:last-child { color: var(--vermelho-texto); }
   /* O evento mais recente entra com movimento (a lista só é redesenhada quando há novidades) */
   .registo li:first-child:not(.vazio) { animation: evento .5s ease-out; }
   .registo li:first-child .ico { animation: anel 1.4s ease-out 2; }
   @keyframes evento { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
-  @keyframes anel { from { box-shadow: 0 0 0 0 rgba(234, 241, 251, .7); } to { box-shadow: 0 0 0 10px rgba(234, 241, 251, 0); } }
+  @keyframes anel { from { box-shadow: 0 0 0 0 rgba(var(--brilho), .7); } to { box-shadow: 0 0 0 10px rgba(var(--brilho), 0); } }
 
   /* ---------- Paragens ---------- */
   .link-qr { margin-left: auto; font-size: .88rem; font-weight: 600; }
@@ -299,8 +326,8 @@
   .estado::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; }
   .estado.on { color: var(--verde); } .estado.on::before { background: currentColor; }
   .estado.off { color: var(--suave); }
-  .aviso-ecra { margin-top: 6px; font-size: .84rem; line-height: 1.35; background: var(--ambar-claro); color: #ffd58a; padding: 6px 9px; border-radius: 4px; }
-  .aviso-ecra.SEM_SERVICO { background: var(--vermelho-claro); color: #ffb1aa; }
+  .aviso-ecra { margin-top: 6px; font-size: .84rem; line-height: 1.35; background: var(--ambar-claro); color: var(--ambar-texto); padding: 6px 9px; border-radius: 4px; }
+  .aviso-ecra.SEM_SERVICO { background: var(--vermelho-claro); color: var(--vermelho-texto); }
   .paragem .normal { margin-top: 4px; font-size: .84rem; color: var(--suave); }
 
   .rnf { grid-area: rnf; color: var(--suave); font-size: .88rem; text-align: center; padding: 4px 0 8px; font-variant-numeric: tabular-nums; }
@@ -322,7 +349,7 @@
   @media (max-width: 700px) {
     body { font-size: 16px; }
     .sessao { flex: 1 0 100%; padding: 0 12px 10px; }
-    .sessao select { width: 100%; min-height: 44px; }
+    .sessao select { flex: 1; min-width: 0; min-height: 44px; } .btn-tema { width: 44px; min-height: 44px; }
     .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .indicador { padding: 10px 12px; } .indicador:nth-child(odd) { border-left: 0; } .indicador:nth-child(n+3) { border-top: 1px solid var(--linha); }
     .indicador .nome { white-space: normal; }
@@ -359,7 +386,13 @@
   <div class="sessao">
     <span>Sessão: <b id="sessao-atual">—</b></span>
     <label for="tecnico" class="sr">Trocar de técnico</label>
-    <select id="tecnico" title="Simula o login de outro técnico"></select>
+    <div class="linha-sessao">
+      <select id="tecnico" title="Simula o login de outro técnico"></select>
+      <button type="button" class="btn-tema" id="tema">
+        <svg class="sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+        <svg class="lua" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>
+      </button>
+    </div>
   </div>
 </header>
 
@@ -982,10 +1015,15 @@
   }
 
   // ---------- Mapa em tempo real (P3 – Simulador Sintético + Leaflet.js + SSE) ----------
-  const CORES_LINHA = {
-    // sem verdes, âmbares nem vermelhos: essas cores são só para o estado dos autocarros
-    L1: "#4c9bff", L2: "#2fd6ea", L3: "#b08cff", L4: "#f2f5fa", L5: "#ff85dc", L6: "#7f95b8"
+  // Cores do mapa em cada tema. Nas linhas não há verdes, âmbares nem vermelhos: essas cores são só para estados.
+  const CORES_MAPA = {
+    escuro: { linhas: { L1: "#4c9bff", L2: "#2fd6ea", L3: "#b08cff", L4: "#f2f5fa", L5: "#ff85dc", L6: "#7f95b8" },
+      poste: "#0a1322", contorno: "#ffffff", ligado: "#3ddc84", aviso: "#ffba3a", contornoAviso: "#ff5a4e" },
+    claro: { linhas: { L1: "#1f5fd1", L2: "#0788a0", L3: "#7e3af2", L4: "#1e293b", L5: "#c0268f", L6: "#64789a" },
+      poste: "#ffffff", contorno: "#13294b", ligado: "#1fa057", aviso: "#ffba3a", contornoAviso: "#b42318" }
   };
+  const coresMapa = () => CORES_MAPA[document.documentElement.dataset.tema];
+  const corLinha = id => coresMapa().linhas[id] || coresMapa().linhas.L1;
   const ESTADOS_BUS = { NORMAL: "Normal", ATRASADO: "Atrasado", SUPRIMIDO: "Afetado / Corte" };
   let mapaLeaflet = null;
   let filtroLinhaMapa = "TODAS";
@@ -1032,7 +1070,7 @@
 
   function desenharFiltrosMapa() {
     const botoes = [{ id: "TODAS", label: "Todas", cor: null }]
-      .concat(rede.linhas.map(l => ({ id: l.id, label: l.id, cor: CORES_LINHA[l.id] || "#4c9bff" })));
+      .concat(rede.linhas.map(l => ({ id: l.id, label: l.id, cor: corLinha(l.id) })));
     $("filtros-linha").innerHTML = botoes.map(b => `<button type="button" class="filtro-btn ${b.id === filtroLinhaMapa ? "ativo" : ""}" data-filtro-linha="${esc(b.id)}">
       ${b.cor ? `<span class="cor-dot" style="background:${b.cor}"></span>` : ""}${esc(b.label)}</button>`).join("");
   }
@@ -1079,14 +1117,15 @@
 
   function atualizarPostesNoMapa() {
     if (!rede || !mapaLeaflet) return;
+    const cores = coresMapa();
     for (const p of rede.postes) {
       const m = marcadoresPostes.get(p.id);
       if (!m) continue;
       const temAviso = (avisosPorPoste[p.id] || []).length > 0;
       const ligado = estaLigado(p.id);
       m.setStyle({
-        fillColor: temAviso ? "#ffba3a" : (ligado ? "#3ddc84" : "#0a1322"),
-        color: temAviso ? "#ff5a4e" : "#ffffff",
+        fillColor: temAviso ? cores.aviso : (ligado ? cores.ligado : cores.poste),
+        color: temAviso ? cores.contornoAviso : cores.contorno,
         radius: temAviso ? 7 : 6
       });
       m.setPopupContent(popupPosteHtml(p));
@@ -1258,7 +1297,7 @@
         .map(p => [p.latitude, p.longitude]);
       if (coords.length >= 2) {
         const poly = L.polyline(coords, {
-          color: CORES_LINHA[l.id] || "#4c9bff",
+          color: corLinha(l.id),
           weight: 4,
           opacity: 0.82
         }).addTo(mapaLeaflet);
@@ -1275,9 +1314,9 @@
       limites.push(ll);
       const marker = L.circleMarker(ll, {
         radius: 6,
-        color: "#ffffff",
+        color: coresMapa().contorno,
         weight: 2,
-        fillColor: "#0a1322",
+        fillColor: coresMapa().poste,
         fillOpacity: 1
       }).addTo(mapaLeaflet);
       marker.bindTooltip(p.nome, { direction: "top", offset: [0, -6] });
@@ -1290,6 +1329,28 @@
 
     ligarSseSimulador();
   }
+
+  // ---------- Tema claro / escuro ----------
+  function legendarBotaoTema() {
+    const texto = document.documentElement.dataset.tema === "claro" ? "Mudar para tema escuro" : "Mudar para tema claro";
+    $("tema").title = texto;
+    $("tema").setAttribute("aria-label", texto);
+  }
+
+  function trocarTema() {
+    const novo = document.documentElement.dataset.tema === "claro" ? "escuro" : "claro";
+    document.documentElement.dataset.tema = novo;
+    localStorage.setItem("pmpu.tema", novo);
+    legendarBotaoTema();
+    if (!rede) return;
+    // O resto muda pelo CSS; as linhas e as paragens do mapa são desenhadas pelo Leaflet
+    desenharFiltrosMapa();
+    tracadosMapa.forEach((poly, id) => poly.setStyle({ color: corLinha(id) }));
+    atualizarPostesNoMapa();
+  }
+
+  $("tema").addEventListener("click", trocarTema);
+  legendarBotaoTema();
 
   // ---------- Arranque ----------
   fetch("/api/rede").then(r => r.json()).then(d => {
