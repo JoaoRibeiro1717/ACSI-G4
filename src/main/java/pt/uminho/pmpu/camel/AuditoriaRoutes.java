@@ -1,6 +1,5 @@
 package pt.uminho.pmpu.camel;
 
-import org.apache.camel.Exchange;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.model.dataformat.JsonLibrary;
 import org.springframework.beans.factory.annotation.Value;
@@ -8,18 +7,16 @@ import org.springframework.stereotype.Component;
 import pt.uminho.pmpu.auditoria.EventoAuditoria;
 import pt.uminho.pmpu.auditoria.RegistoAuditoria;
 import pt.uminho.pmpu.auditoria.RegistoAuditoriaRepository;
-import pt.uminho.pmpu.avisos.AvisoPoste;
-
-import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
- * Rotas de suporte: auditoria (tópico pmpu.auditoria → tabela "auditoria") e
- * Dead Letter Channel (tópico pmpu.erros). Ficam num RouteBuilder separado,
- * com o tratamento de erros por defeito, para um erro aqui não voltar ao DLC.
+ * Rotas de suporte do (P7): auditoria (tópico pmpu.auditoria → tabela "auditoria") e registo dos erros
+ * que chegam ao tópico pmpu.erros. Ficam num RouteBuilder separado, com o tratamento de erros por defeito,
+ * para um erro aqui não voltar ao Dead Letter Channel.
+ *
+ * As rotas só comunicam por tópicos Kafka. A A1 começa em {@code direct:auditoria}, mas quem lá escreve é só
+ * o serviço Java {@code AuditoriaService} (ProducerTemplate), não outra rota.
+ * O Wire Tap da R2 (antiga A3) e o Dead Letter Channel (E1) publicam diretamente nos tópicos:
+ * ver {@link IncidentesRoutes}.
  */
 @Component
 public class AuditoriaRoutes extends RouteBuilder {
@@ -38,61 +35,40 @@ public class AuditoriaRoutes extends RouteBuilder {
 
     @Override
     public void configure() {
-        // A1 – Publicar evento de auditoria
+        // A1 – Publicar evento de auditoria (entrada do AuditoriaService)
         from("direct:auditoria").routeId("A1-publicar-auditoria")
+                .process(ex -> {
+                    EventoAuditoria e = ex.getMessage().getBody(EventoAuditoria.class);
+                    ex.setProperty("resumo", e.acao() + " " + e.alvo() + " por " + e.autor());
+                })
                 .marshal().json(JsonLibrary.Jackson)
-                .to("kafka:" + topicoAuditoria);
+                .to("kafka:" + topicoAuditoria)
+                .log("${routeId} | ${exchangeProperty.resumo} publicado em " + topicoAuditoria);
 
         // A2 – Guardar auditoria (único escritor da tabela "auditoria")
         from("kafka:" + topicoAuditoria + "?groupId=pmpu-auditoria&autoOffsetReset=earliest")
                 .routeId("A2-guardar-auditoria")
                 .unmarshal().json(JsonLibrary.Jackson, EventoAuditoria.class)
-                .process(ex -> repositorio.save(new RegistoAuditoria(ex.getMessage().getBody(EventoAuditoria.class))));
-
-        // Wire Tap da R2: regista na auditoria que avisos foram gerados
-        from("direct:auditar-avisos").routeId("A3-auditar-avisos")
                 .process(ex -> {
-                    @SuppressWarnings("unchecked")
-                    List<AvisoPoste> avisos = ex.getMessage().getBody(List.class);
-                    if (avisos == null || avisos.isEmpty()) {
-                        ex.setRouteStop(true);
-                        return;
-                    }
-                    AvisoPoste a = avisos.get(0);
-                    String postes = avisos.stream().map(AvisoPoste::posteId).collect(Collectors.joining(", "));
-                    ex.getMessage().setBody(new EventoAuditoria("AVISOS_GERADOS", "sistema", "-", a.linhaId(),
-                            "SUCESSO", a.incidenteId() + " " + a.acao() + " → " + postes, System.currentTimeMillis()));
+                    EventoAuditoria e = ex.getMessage().getBody(EventoAuditoria.class);
+                    repositorio.save(new RegistoAuditoria(e));
+                    ex.setProperty("resumo", e.acao() + " " + e.alvo() + " (" + e.resultado() + ")");
                 })
-                .to("direct:auditoria");
+                .log("${routeId} | auditoria guardada: ${exchangeProperty.resumo}");
 
-        // E1 – Dead Letter Channel: guarda no tópico pmpu.erros a mensagem original e o motivo
-        from("direct:erro").routeId("E1-dead-letter")
-                .process(ex -> {
-                    Exception erro = ex.getProperty(Exchange.EXCEPTION_CAUGHT, Exception.class);
-                    Object corpo = ex.getMessage().getBody();
-                    String original = corpo instanceof byte[] b ? new String(b, StandardCharsets.UTF_8) : String.valueOf(corpo);
-                    Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("erro", "MENSAGEM_REJEITADA");
-                    m.put("motivo", erro == null ? "desconhecido" : erro.getMessage());
-                    m.put("rotaOrigem", String.valueOf(ex.getProperty(Exchange.FAILURE_ROUTE_ID)));
-                    m.put("mensagemOriginal", original);
-                    m.put("timestamp", System.currentTimeMillis());
-                    ex.getMessage().setBody(m);
-                })
-                .log("DLC: mensagem rejeitada – ${body[motivo]}")
-                .marshal().json(JsonLibrary.Jackson)
-                .to("kafka:" + topicoErros);
-
-        // E2 – Registar na auditoria os erros que chegam ao DLC
+        // E2 – Registar na auditoria os erros que chegam ao DLC: lê pmpu.erros e publica em pmpu.auditoria
         from("kafka:" + topicoErros + "?groupId=pmpu-erros&autoOffsetReset=earliest")
                 .routeId("E2-registar-erros")
-                .unmarshal().json(JsonLibrary.Jackson, Map.class)
+                .unmarshal().json(JsonLibrary.Jackson, MensagemRejeitada.class)
                 .process(ex -> {
-                    Map<?, ?> m = ex.getMessage().getBody(Map.class);
+                    MensagemRejeitada m = ex.getMessage().getBody(MensagemRejeitada.class);
+                    ex.setProperty("eventId", m.eventId());
                     ex.getMessage().setBody(new EventoAuditoria("DLQ_ERRO", "sistema", "-",
-                            String.valueOf(m.get("rotaOrigem")), "ERRO", String.valueOf(m.get("motivo")),
+                            String.valueOf(m.rotaOrigem()), "ERRO", String.valueOf(m.motivo()),
                             System.currentTimeMillis()));
                 })
-                .to("direct:auditoria");
+                .log("${routeId} | eventId=${exchangeProperty.eventId} | erro registado na auditoria")
+                .marshal().json(JsonLibrary.Jackson)
+                .to("kafka:" + topicoAuditoria);
     }
 }

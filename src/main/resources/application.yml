@@ -29,6 +29,13 @@ pmpu:
     posicoes: pmpu.autocarros.posicoes
     auditoria: pmpu.auditoria
     erros: pmpu.erros
+  r2:
+    # Réplicas da rota R2: consumidores no mesmo grupo (pmpu-gerador-avisos), um por partição de pmpu.incidentes
+    # (3 partições). Para o teste de elasticidade, comparar com 1.
+    consumidores: 3
+  carga:
+    # Ferramenta de teste de elasticidade (POST /api/teste/carga). Desligada: não usar durante a demo.
+    ativo: false
   simulador:
     estrategia: simulada
     # 15000 ms por defeito (cumpre RNF03); ajustar para 3000 ms em modo demo
@@ -42,3 +49,5 @@ logging:
   level:
     pt.uminho.pmpu: INFO
     org.apache.kafka: WARN
+    # Rastreio das rotas (o logger de cada rota tem o nome da rota). O simulador escreve uma linha por
+    # posição só em DEBUG, para não encher o log; para as ver: S1-publicar-posicoes: DEBUG

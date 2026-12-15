@@ -20,9 +20,14 @@ package "Apache Camel (DC01)" {
   class IncidentesRoutes {
     - gerador : GeradorAvisos
     - central : CentralAvisos
-    - topicoIncidentes : String
-    - topicoAvisos : String
+    - validadorEsquema : ValidadorEsquema
+    - json : ObjectMapper
+    - topicoIncidentes, topicoAvisos : String
+    - topicoAuditoria, topicoErros : String
+    - consumidoresR2 : int = ${pmpu.r2.consumidores}
     + configure()
+    - eventoAvisosGerados(Exchange)
+    - prepararRejeicao(Exchange)
   }
 
   class AuditoriaRoutes {
@@ -33,18 +38,40 @@ package "Apache Camel (DC01)" {
   }
   note top of AuditoriaRoutes : tratamento de erros por defeito:\num erro aqui não volta ao DLC
 
+  class SimuladorRoutes {
+    - simulador : SimuladorService
+    - cache : CachePosicoes
+    - intervaloMs : long
+    + configure()
+    - calcularEPublicar(RouteDefinition)
+  }
+
+  class ValidadorEsquema {
+    ~ SUPORTADAS : Map<String, Set<Integer>>
+    + validar(EventoIncidente) : EventoIncidente
+  }
+
+  class MensagemRejeitada <<record>> {
+    esquema = "MensagemRejeitada"
+    versao = 1
+    erro, motivo, componente
+    rotaOrigem, eventId
+    mensagemOriginal, timestamp
+  }
+
   class "R1-publicar-incidente" as R1 <<rota>> {
-    from direct:publicar-incidente
+    {field} from direct:publicar-incidente (só IncidenteServiceImpl)
     {field} to kafka:pmpu.incidentes (chave linhaId)
     --
     {field} EIP: Message Translator
   }
   class "R2-gerar-avisos" as R2 <<rota>> {
-    from kafka:pmpu.incidentes
+    {field} from kafka:pmpu.incidentes (3 consumidores, 1 por partição)
     {field} to kafka:pmpu.postes.avisos (chave posteId)
+    {field} wireTap kafka:pmpu.auditoria (AVISOS_GERADOS)
     --
     {field} EIP: Message Translator, Idempotent Consumer,
-    {field} Splitter, Wire Tap
+    {field} Splitter, Wire Tap, Competing Consumers
   }
   class "R3-entregar-avisos" as R3 <<rota>> {
     from kafka:pmpu.postes.avisos
@@ -53,31 +80,34 @@ package "Apache Camel (DC01)" {
     {field} EIP: Message Translator
   }
   class "A1-publicar-auditoria" as A1 <<rota>> {
-    from direct:auditoria
+    {field} from direct:auditoria (só AuditoriaService)
     to kafka:pmpu.auditoria
   }
   class "A2-guardar-auditoria" as A2 <<rota>> {
     from kafka:pmpu.auditoria
     to tabela auditoria
   }
-  class "A3-auditar-avisos" as A3 <<rota>> {
-    from direct:auditar-avisos
-    {field} to direct:auditoria (AVISOS_GERADOS)
-  }
-  class "E1-dead-letter" as E1 <<rota>> {
-    from direct:erro
-    to kafka:pmpu.erros
-  }
   class "E2-registar-erros" as E2 <<rota>> {
     from kafka:pmpu.erros
-    {field} to direct:auditoria (DLQ_ERRO)
+    {field} to kafka:pmpu.auditoria (DLQ_ERRO)
   }
-
+  class "S1-publicar-posicoes" as S1 <<rota>> {
+    {field} from timer:simulador (15 s / 3 s demo)
+    {field} to kafka:pmpu.autocarros.posicoes (chave autocarroId)
+  }
+  class "S2-consumir-posicoes" as S2 <<rota>> {
+    from kafka:pmpu.autocarros.posicoes
+    to bean CachePosicoes.atualizar
+  }
+  class "S3-reagir-incidente" as S3 <<rota>> {
+    from kafka:pmpu.incidentes
+    {field} to kafka:pmpu.autocarros.posicoes (chave autocarroId)
+  }
 }
 
 package "EIP (Enterprise Integration Patterns)" {
     class "Message Channel" as MC <<EIP>> {
-      endpoints direct: e kafka:
+      {field} tópicos kafka: entre rotas
     }
     class "Message Translator" as MT <<EIP>> {
       marshal / unmarshal JSON (Jackson)
@@ -90,24 +120,30 @@ package "EIP (Enterprise Integration Patterns)" {
       {field} split(body()) : 1 evento → N avisos
     }
     class "Wire Tap" as WT <<EIP>> {
-      {field} wireTap(direct:auditar-avisos)
+      {field} wireTap(kafka:pmpu.auditoria)
+      {field} onPrepare: avisos → EventoAuditoria
     }
-    class "Dead Letter Channel" as DLC <<EIP>> {
-      {field} deadLetterChannel(direct:erro)
+    class "Dead Letter Channel (E1)" as DLC <<EIP>> {
+      {field} deadLetterChannel(kafka:pmpu.erros)
       maximumRedeliveries = 2
       redeliveryDelay = 500 ms
       useOriginalMessage
+      {field} onPrepareFailure: → MensagemRejeitada
     }
-
+    class "Competing Consumers" as CC <<EIP>> {
+      {field} consumersCount = pmpu.r2.consumidores (3)
+      {field} grupo pmpu-gerador-avisos
+    }
 }
 
 note as NotaRotas
-  As rotas (R1–R3, A1–A3, E1–E2) e os EIP não são
-  classes Java: são elementos configurados no
-  configure() de cada RouteBuilder (DSL Java do Camel).
-  O Wire Tap envia para A3 (direct:auditar-avisos),
-  o Dead Letter Channel para E1 (direct:erro) e
-  todas as rotas usam Message Channels (direct: e kafka:).
+  As rotas e os EIP não são classes Java: são elementos
+  configurados no configure() de cada RouteBuilder (DSL Java).
+  As rotas só comunicam por tópicos Kafka: nenhuma rota consome
+  de um direct: para onde outra rota produz. R1 e A1 começam num
+  direct:, mas só um serviço Java (ProducerTemplate) lá escreve.
+  O Wire Tap e o Dead Letter Channel publicam diretamente nos
+  tópicos (já não há A3 nem a rota E1).
 end note
 
 class GeradorAvisos <<bean do P4>> {
@@ -120,20 +156,23 @@ class CentralAvisos <<bean do Painel Digital>> {
 
 RouteBuilder <|-- IncidentesRoutes
 RouteBuilder <|-- AuditoriaRoutes
+RouteBuilder <|-- SimuladorRoutes
 IncidentesRoutes *-- R1
 IncidentesRoutes *-- R2
 IncidentesRoutes *-- R3
 AuditoriaRoutes *-- A1
 AuditoriaRoutes *-- A2
-AuditoriaRoutes *-- A3
-AuditoriaRoutes *-- E1
 AuditoriaRoutes *-- E2
+SimuladorRoutes *-- S1
+SimuladorRoutes *-- S2
+SimuladorRoutes *-- S3
 IncidentesRoutes ..> DLC
+DLC ..> MensagemRejeitada : cria
+R2 --> ValidadorEsquema
 R2 --> GeradorAvisos
 R3 --> CentralAvisos
 R1 -[hidden]down- AuditoriaRoutes
-A1 -[hidden]down- E1
-A2 -[hidden]down- E2
+A1 -[hidden]down- E2
 MC -[hidden]down- SP
 MT -[hidden]down- WT
 IC -[hidden]down- DLC

@@ -5,8 +5,9 @@ import org.springframework.stereotype.Service;
 
 /**
  * Ponto único para publicar eventos de auditoria ({O6.2.c}).
- * Envia para a rota direct:auditoria, que publica no tópico pmpu.auditoria
- * (ver pt.uminho.pmpu.camel.AuditoriaRoutes).
+ * Envia para a rota A1 (direct:auditoria), que publica no tópico pmpu.auditoria
+ * (ver pt.uminho.pmpu.camel.AuditoriaRoutes). Só este serviço Java escreve em direct:auditoria:
+ * as rotas Camel publicam diretamente no tópico.
  */
 @Service
 public class AuditoriaService {

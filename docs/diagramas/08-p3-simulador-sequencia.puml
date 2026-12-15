@@ -29,7 +29,7 @@ SC -> CP : ligar()
 CP ->> UI : SSE "estado" (posições em cache)
 
 == 2. Ciclo periódico de simulação (15 s por defeito / 3 s modo demo) ==
-CR -> SS : S1: calcularPosicoes()
+CR -> SS : S1 (timer + cálculo na mesma rota): calcularPosicoes()
 SS -> PS : calcularPosicoes(agora)
 PS -> DB : ler frota, percursos, partidas e coordenadas dos postes
 DB --> PS : rede {O2.1.1.d}
@@ -51,10 +51,10 @@ UI -> UI : move marcador no mapa Leaflet\ne atualiza cor/popup
 
 == 3. Reação imediata quando um técnico regista/encerra um imprevisto ==
 KI ->> CR : S3 consome EventoIncidente (grupo pmpu-simulador-incidentes)
-CR -> SS : S1: calcularPosicoes()
+CR -> SS : S3: calcularPosicoes()\n(a própria S3 calcula; não chama a S1)
 SS -> PS : recalcula posições com o novo imprevisto ativo
 PS --> CR : List<PosicaoAutocarro> (estado = ATRASADO ou SUPRIMIDO)
-CR ->> KP : publica posições atualizadas
+CR ->> KP : S3 publica posições atualizadas (chave = autocarroId)
 KP ->> CR : S2 consome
 CR -> CP : atualizar(PosicaoAutocarro)
 CP ->> UI : SSE "posicao"

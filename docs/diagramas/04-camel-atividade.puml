@@ -4,39 +4,49 @@ skinparam monochrome true
 skinparam shadowing false
 ' Componente do deployment: Apache Camel (DC01)
 ' Percurso de uma mensagem pelas rotas, do imprevisto gravado até à central de avisos
-title Apache Camel (DC01)\nPercurso de uma mensagem pelas rotas (R1 → R2 → R3, erros → Dead Letter Channel)
+title Apache Camel (DC01)\nPercurso de uma mensagem pelas rotas (R1 → R2 → R3, erros → Dead Letter Channel)\nentre rotas há sempre um tópico Kafka
 
 |Controlador de Imprevistos {O3.2.1.c}|
 start
 :IncidenteServiceImpl grava o imprevisto
-e envia o EventoIncidente para direct:publicar-incidente;
+e envia o EventoIncidente (esquema EventoIncidente, versão 1)
+para direct:publicar-incidente (ProducerTemplate);
 
 |R1 publicar-incidente|
 :chave Kafka = linhaId
 (mesma linha → mesma partição → ordem garantida);
 :Message Translator: EventoIncidente → JSON;
 :publica em pmpu.incidentes;
+:log: R1 | eventId | publicado;
 
-|R2 gerar-avisos|
-:lê de pmpu.incidentes (grupo pmpu-gerador-avisos);
+|R2 gerar-avisos (3 consumidores)|
+:um dos 3 consumidores do grupo pmpu-gerador-avisos
+lê a partição da linha (1 consumidor por partição);
 :Message Translator: JSON → EventoIncidente;
-if (validarEvento: linha, sentido, paragens, atraso e âmbito válidos?) then (sim)
+:log: R2 | eventId | partição e consumidor;
+if (ValidadorEsquema: esquema e versão conhecidos?\nvalidarEvento: linha, sentido, paragens, atraso e âmbito válidos?) then (sim)
   if (Idempotent Consumer: eventId já processado?) then (sim)
-    :ignora a mensagem repetida;
+    :log: repetido, ignorado;
     stop
   else (não)
     :GeradorAvisos.gerar: 1 evento → N AvisoPoste
     (só os postes afetados);
-    :Wire Tap → A3: regista AVISOS_GERADOS na auditoria;
-    :Splitter: um AvisoPoste de cada vez;
-    :chave Kafka = posteId, AvisoPoste → JSON;
-    :publica em pmpu.postes.avisos;
+    :log: R2 | eventId | N avisos gerados;
+    fork
+      :Wire Tap: cópia → EventoAuditoria AVISOS_GERADOS
+      → publica em pmpu.auditoria (A2 grava na tabela);
+    fork again
+      :Splitter: um AvisoPoste de cada vez;
+      :chave Kafka = posteId, AvisoPoste → JSON;
+      :publica em pmpu.postes.avisos;
+    end fork
   endif
 else (não: exceção)
   :tenta mais 2 vezes (500 ms entre tentativas);
-  |Dead Letter Channel (E1, E2)|
-  :E1: guarda a mensagem original + motivo em pmpu.erros;
-  :E2: lê pmpu.erros e regista DLQ_ERRO na auditoria;
+  |Dead Letter Channel (E1) e E2|
+  :E1: MensagemRejeitada (original, motivo, componente, instante)
+  → publica em pmpu.erros;
+  :E2: lê pmpu.erros e publica DLQ_ERRO em pmpu.auditoria;
   stop
 endif
 
@@ -45,5 +55,6 @@ endif
 :Message Translator: JSON → AvisoPoste;
 :CentralAvisos.notificar(aviso)
 → ecrãs do poste e medidor de latência (ver 06);
+:log: R3 | eventId avisoId | entregue;
 stop
 @enduml

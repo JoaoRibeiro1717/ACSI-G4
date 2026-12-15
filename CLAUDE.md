@@ -36,6 +36,15 @@ P3 (simulador) é **extra opcional** – ver "Plano".
   `EcraPoste` e `MedidorLatencia` (ConcreteObservers). Complementar: **Protection Proxy (structural)** – `RbacProtectionProxy`.
 - Pipeline Camel: R1 publica em `pmpu.incidentes` (chave linhaId) → R2 valida, Idempotent Consumer, Splitter → `pmpu.postes.avisos`
   (chave posteId) → R3 notifica a `CentralAvisos`. Dead Letter Channel → `pmpu.erros`. Auditoria → `pmpu.auditoria` → tabela.
+- **As rotas só comunicam por tópicos Kafka** (guião: "uma rota não chama outra diretamente"): nenhuma rota consome de um
+  `direct:`/`seda:` para onde outra rota produz. O Wire Tap da R2 publica diretamente em `pmpu.auditoria` (já não há A3);
+  o Dead Letter Channel (E1) publica diretamente em `pmpu.erros` (já não é uma rota); S1 = temporizador + cálculo; a S3
+  faz o mesmo cálculo. R1 e A1 começam num `direct:`, mas só serviços Java (`ProducerTemplate`) lá escrevem.
+- **Versão do esquema:** todas as mensagens dos tópicos têm `esquema` e `versao` (1); a R2 rejeita (→ DLC) esquema
+  desconhecido ou versão não suportada (`ValidadorEsquema`). A rejeição é a `MensagemRejeitada`.
+- **Réplicas da R2:** 3 consumidores no grupo `pmpu-gerador-avisos` (`consumersCount`, de `pmpu.r2.consumidores`), um por
+  partição; a ordem por linha mantém-se porque a chave é `linhaId`.
+- **Rastreio:** cada rota escreve no log o nome da rota e o `eventId` (ou `avisoId`/`autocarroId`), uma linha por passo.
 - Os postes são **simulados por browsers** (`poste.html?id=...`) ligados por **SSE**; no deployment do M2 seriam MQTT.
 - Demo: 1 PC servidor + painel do técnico, 3–4 PCs como ecrãs de paragens diferentes, na mesma rede (hotspot).
 - Manter simples e explicável: é um protótipo académico, não um produto.
@@ -45,7 +54,9 @@ P3 (simulador) é **extra opcional** – ver "Plano".
    O projeto foi escrito sem ser compilado – espera-se alguns ajustes.
 2. ~~**Passar a rede para a base de dados**~~ (feito): tabelas `linhas`, `postes`, `linha_paragem`, `partidas`, `tecnicos`,
    `autocarros` (além de `incidentes` e `auditoria`); `rede.json` só enche as tabelas vazias. Imprevistos localizados.
-3. Testar o guião da demo (`docs/contratos.md`, secção 10) e os testes (`mvn test`).
+3. Testar o guião da demo (`docs/contratos.md`, secção 10) e os testes (`mvn test`: 50 testes, incluindo
+   `RotasCamelTest` – R2/R3 com camel-test, AdviceWith e endpoints mock, sem Docker).
+   Teste de elasticidade (só para medir, não na demo): `pmpu.carga.ativo=true` + `POST /api/teste/carga` (contratos 3.2).
 4. **Extra, só se 1–3 estiverem prontos:** P3 simples – temporizador que move autocarros simulados ao longo das linhas,
    publica posições num tópico Kafka, mapa no painel do técnico (ex.: Leaflet); um imprevisto atrasa os autocarros da linha
    e os postes mostram o ETA recalculado. Cálculo da posição como **Strategy** (simulada agora, GPS real no futuro).

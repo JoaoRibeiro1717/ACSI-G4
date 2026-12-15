@@ -17,6 +17,7 @@ package "Tópicos de Eventos (DC02)" {
     chave: linhaId
     partições: 3
     retenção: 7 dias
+    {field} R2: 3 consumidores (1 por partição)
   }
   class "pmpu.postes.avisos" as TA <<tópico Kafka>> {
     chave: posteId
@@ -33,10 +34,17 @@ package "Tópicos de Eventos (DC02)" {
     partições: 3
     retenção: 30 dias
   }
+  class "pmpu.autocarros.posicoes" as TP <<tópico Kafka>> {
+    chave: autocarroId
+    partições: 3
+    retenção: 1 dia
+  }
 }
 
 package "Mensagens (JSON)" {
   class EventoIncidente <<record>> {
+    esquema : String = "EventoIncidente"
+    versao : int = 1
     eventId : String
     acao : Acao
     incidenteId : String
@@ -57,6 +65,8 @@ package "Mensagens (JSON)" {
     criadoEm : long
   }
   class AvisoPoste <<record>> {
+    esquema : String = "AvisoPoste"
+    versao : int = 1
     avisoId : String
     eventId : String
     posteId : String
@@ -83,6 +93,8 @@ package "Mensagens (JSON)" {
     novaHora : String
   }
   class EventoAuditoria <<record>> {
+    esquema : String = "EventoAuditoria"
+    versao : int = 1
     acao : String
     autor : String
     municipio : String
@@ -91,12 +103,32 @@ package "Mensagens (JSON)" {
     detalhes : String
     timestamp : long
   }
-  class ErroDLC <<JSON>> {
+  class MensagemRejeitada <<record>> {
+    esquema : String = "MensagemRejeitada"
+    versao : int = 1
     erro : String = "MENSAGEM_REJEITADA"
     motivo : String
+    componente : String
     rotaOrigem : String
+    eventId : String
     mensagemOriginal : String
     timestamp : long
+  }
+  class PosicaoAutocarro <<record>> {
+    esquema : String = "PosicaoAutocarro"
+    versao : int = 1
+    autocarroId : String
+    linhaId : String
+    sentido : Sentido
+    {field} latitude, longitude : double
+    {field} progresso, velocidadeKmh : double
+    proximaParagemId : String
+    atrasoMinutos : int
+    estado : EstadoAutocarro
+    incidenteId : String
+    fonteCalculo : String
+    timestamp : long
+    {field} ... (ver 08)
   }
   enum Acao <<enumeration>> {
     CRIADO
@@ -117,13 +149,19 @@ package "Mensagens (JSON)" {
 TI o-- "0..*" EventoIncidente : transporta
 TA o-- "0..*" AvisoPoste : transporta
 TU o-- "0..*" EventoAuditoria : transporta
-TE o-- "0..*" ErroDLC : transporta
+TE o-- "0..*" MensagemRejeitada : transporta
+TP o-- "0..*" PosicaoAutocarro : transporta
 EventoIncidente --> Acao
 EventoIncidente --> Ambito
 AvisoPoste --> Efeito
 AvisoPoste --> Ambito
 AvisoPoste *-- "0..*" Passagem
-ErroDLC ..> EventoIncidente
+MensagemRejeitada ..> EventoIncidente
 note top of AvisoPoste : gerado a partir de um EventoIncidente\n(1 evento → N avisos, um por poste):\navisoId = eventId + ":" + posteId
-note top of ErroDLC : mensagemOriginal = o EventoIncidente\nrejeitado, tal como chegou
+note top of MensagemRejeitada : mensagemOriginal = o EventoIncidente\nrejeitado, tal como chegou
+note as NotaVersao
+  Todas as mensagens dos tópicos levam esquema e versao.
+  A R2 rejeita (→ pmpu.erros) um EventoIncidente com
+  esquema desconhecido ou versão não suportada.
+end note
 @enduml

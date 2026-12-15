@@ -31,9 +31,28 @@ public final class Mensagens {
     /** Ação do evento publicado no tópico pmpu.incidentes. */
     public enum Acao { CRIADO, ENCERRADO }
 
-    /** Evento publicado no tópico pmpu.incidentes (chave = linhaId). inicio/fim já vêm resolvidos (ms). */
-    public record EventoIncidente(String eventId, Acao acao, String incidenteId, String linhaId, Sentido sentido,
+    /**
+     * Evento publicado no tópico pmpu.incidentes (chave = linhaId). inicio/fim já vêm resolvidos (ms).
+     *
+     * @param esquema nome do esquema da mensagem ("EventoIncidente")
+     * @param versao  versão do esquema (1); a rota R2 rejeita esquemas ou versões que não conhece
+     */
+    public record EventoIncidente(String esquema, int versao,
+                                  String eventId, Acao acao, String incidenteId, String linhaId, Sentido sentido,
                                   String posteId, String posteFimId, TipoIncidente tipo, int atrasoMin,
                                   String descricao, Ambito ambito, String partida, String autocarro,
-                                  long inicio, long fim, String tecnico, String municipio, long criadoEm) {}
+                                  long inicio, long fim, String tecnico, String municipio, long criadoEm) {
+
+        public static final String ESQUEMA = "EventoIncidente";
+        public static final int VERSAO = 1;
+
+        /** Construtor usado pelo código: preenche o esquema e a versão atuais. */
+        public EventoIncidente(String eventId, Acao acao, String incidenteId, String linhaId, Sentido sentido,
+                               String posteId, String posteFimId, TipoIncidente tipo, int atrasoMin,
+                               String descricao, Ambito ambito, String partida, String autocarro,
+                               long inicio, long fim, String tecnico, String municipio, long criadoEm) {
+            this(ESQUEMA, VERSAO, eventId, acao, incidenteId, linhaId, sentido, posteId, posteFimId, tipo, atrasoMin,
+                    descricao, ambito, partida, autocarro, inicio, fim, tecnico, municipio, criadoEm);
+        }
+    }
 }

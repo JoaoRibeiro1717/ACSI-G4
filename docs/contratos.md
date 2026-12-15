@@ -42,8 +42,8 @@ Cada componente tem 1 diagrama de classes + 1 de sequência ou de atividade em [
 | 01 | Painel Técnico e Governação | Posto de Trabalho Autárquico | {O3.2.1.i} Interface de Gestão de Imprevistos | `painel.html`, `IncidenteController`, `PedidoIncidente`, `PedidoEncerrar`, `Previsao` | Classes + Sequência |
 | 02 | (P7) Admin, RBAC e Logs | Application Cluster | {O6.1.1.c} Controlador de Entidades, Acessos e Permissões (RBAC) · {O6.2.c} Controlador de Auditorias e Logs | `RbacProtectionProxy`, `AuditoriaService`, `AuditoriaController`, `RegistoAuditoria` | Classes + Sequência |
 | 03 | (P4) Imprevistos e Postes | Application Cluster | {O3.2.1.c} Controlador de Imprevistos e Postes Informativos | `IncidenteServiceImpl`, `Incidente`, `IncidenteRepository`, `EncerramentoAutomatico`, `GeradorAvisos`, `Ocorrencia`, `RedeService` | Classes + Atividade (o que cada paragem mostra) |
-| 04 | Apache Camel (DC01) | Application Cluster | – (rotas dos pipes and filters) | `IncidentesRoutes` (R1–R3), `AuditoriaRoutes` (A1–A3, E1–E2), `SimuladorRoutes` (S1–S3) | Classes + Atividade |
-| 05 | Tópicos de Eventos (Pipes, DC02) | Broker «Kafka Cluster» | – (pipes) | tópicos `pmpu.*`; `EventoIncidente`, `AvisoPoste`, `PosicaoAutocarro`, `EventoAuditoria`, erro | Classes (mensagens) + Sequência |
+| 04 | Apache Camel (DC01) | Application Cluster | – (rotas dos pipes and filters) | `IncidentesRoutes` (R1–R3 + Dead Letter Channel E1), `AuditoriaRoutes` (A1, A2, E2), `SimuladorRoutes` (S1–S3), `ValidadorEsquema`, `MensagemRejeitada` | Classes + Atividade |
+| 05 | Tópicos de Eventos (Pipes, DC02) | Broker «Kafka Cluster» | – (pipes) | tópicos `pmpu.*`; `EventoIncidente`, `AvisoPoste`, `PosicaoAutocarro`, `EventoAuditoria`, `MensagemRejeitada` | Classes (mensagens) + Sequência |
 | 06 | Painel Digital e Heartbeat | Poste Informativo (IoT) | {O3.2.2.i} Interface de Postes Informativos e Notificações | `CentralAvisos`, `ObservadorAvisos`, `EcraPoste`, `MedidorLatencia`, `PosteController`, `poste.html` | Classes (Observer) + Sequência |
 | 07 | PostGIS «Base Geoespacial» (no protótipo: PostgreSQL) | Data & Event Tier | {O3.2.1.d}, {O6.1.1.d}, {O6.2.d}, rede {O2.1.1.d} | entidades JPA, `CarregadorRede` | Modelo de dados |
 | 08 | (P3) Simulador Sintético | Application Cluster | – (lê {O2.1.1.d} e {O3.2.1.d}) | `SimuladorService`, `CalculadorPosicaoStrategy`, `PosicaoSimuladaStrategy`, `PosicaoGpsRealStrategy`, `PosicaoAutocarro`, `EstadoAutocarro`, `CachePosicoes`, `SimuladorController` | Classes (Strategy) + Sequência |
@@ -72,11 +72,11 @@ linha (RNF09) e guarda o registo de todas as operações (RNF10).
 | | Canal | Mensagem |
 |---|---|---|
 | Recebe | chamada síncrona do Painel (`IncidenteService`) | `registar(PedidoIncidente)`, `encerrar(id, tecnico)` |
-| Recebe | chamada síncrona `AuditoriaService.registar(...)` (do P4, do próprio P7 e das rotas) | ação, autor, município, alvo, resultado, detalhes |
-| Recebe | Kafka `pmpu.auditoria` (rota A2) | `EventoAuditoria` (5.5) |
+| Recebe | chamada síncrona `AuditoriaService.registar(...)` (do P4 e do próprio P7) | ação, autor, município, alvo, resultado, detalhes |
+| Recebe | Kafka `pmpu.auditoria` (rota A2), onde também publicam o Wire Tap da R2 (`AVISOS_GERADOS`) e a E2 (`DLQ_ERRO`) | `EventoAuditoria` (5.5) |
 | Entrega | chamada síncrona ao (P4) `IncidenteServiceImpl`, se autorizado | o mesmo pedido |
 | Entrega | exceção `AcessoNegadoException` → **403** no Painel, se não autorizado | `{ "erro": "ACESSO_NEGADO", ... }` |
-| Entrega | Camel `direct:auditoria` → Kafka `pmpu.auditoria` → tabela `auditoria` | `EventoAuditoria` → `RegistoAuditoria` |
+| Entrega | Camel `direct:auditoria` (rota A1, só o `AuditoriaService` lá escreve) → Kafka `pmpu.auditoria` → tabela `auditoria` | `EventoAuditoria` → `RegistoAuditoria` |
 | Entrega | HTTP `GET /api/auditoria` | últimos 100 `RegistoAuditoria` |
 
 **03 · (P4) Imprevistos e Postes {O3.2.1.c}** – grava o imprevisto e decide o que cada paragem mostra (efeito e
@@ -99,16 +99,16 @@ poste e entrega; o que falha vai para o Dead Letter Channel.
 
 | | Canal | Mensagem |
 |---|---|---|
-| Recebe | `direct:publicar-incidente` (do P4) | `EventoIncidente` |
-| Recebe | Kafka `pmpu.incidentes` (grupo `pmpu-gerador-avisos`) | `EventoIncidente` (JSON) |
+| Recebe | `direct:publicar-incidente` (só do P4 `IncidenteServiceImpl`; nenhuma rota escreve aqui) | `EventoIncidente` |
+| Recebe | Kafka `pmpu.incidentes` (grupo `pmpu-gerador-avisos`, 3 consumidores – secção 3.2) | `EventoIncidente` (JSON) |
 | Recebe | Kafka `pmpu.postes.avisos` (grupo `pmpu-central-avisos`) | `AvisoPoste` (JSON) |
-| Recebe | `direct:auditoria`, Kafka `pmpu.auditoria` (grupo `pmpu-auditoria`), Kafka `pmpu.erros` (grupo `pmpu-erros`) | `EventoAuditoria`, erro |
+| Recebe | `direct:auditoria` (só do `AuditoriaService`), Kafka `pmpu.auditoria` (grupo `pmpu-auditoria`), Kafka `pmpu.erros` (grupo `pmpu-erros`) | `EventoAuditoria`, `MensagemRejeitada` |
 | Recebe | temporizador `timer:simulador` (15 s por defeito / 3 s demo), Kafka `pmpu.incidentes` (grupo `pmpu-simulador-incidentes`) e Kafka `pmpu.autocarros.posicoes` (grupo `pmpu-simulador-mapa`) | disparo de simulação, `PosicaoAutocarro` (JSON) |
 | Entrega | Kafka `pmpu.incidentes`, chave `linhaId` | `EventoIncidente` |
 | Entrega | Kafka `pmpu.postes.avisos`, chave `posteId` | `AvisoPoste` |
 | Entrega | Kafka `pmpu.autocarros.posicoes`, chave `autocarroId` | `PosicaoAutocarro` |
 | Entrega | chamada `CentralAvisos.notificar` (Painel Digital) e `CachePosicoes.atualizar` (P3) | `AvisoPoste`, `PosicaoAutocarro` |
-| Entrega | Kafka `pmpu.erros` (Dead Letter Channel) e `pmpu.auditoria` | erro (5.4), `EventoAuditoria` |
+| Entrega | Kafka `pmpu.erros` (Dead Letter Channel) e `pmpu.auditoria` | `MensagemRejeitada` (5.4), `EventoAuditoria` |
 
 **05 · Tópicos de Eventos (DC02)** – canais assíncronos e persistentes entre os filtros; a chave de partição
 garante a ordem por linha e por poste. Ver a tabela da secção 4 (produtor, consumidor, chave e retenção).
@@ -136,10 +136,10 @@ Leaflet.js integrado no Painel Técnico ({O3.2.1.i}).
 
 | | Canal | Mensagem |
 |---|---|---|
-| Recebe | chamada da rota S1 (`SimuladorService.calcularPosicoes`) disparada pelo timer configurável ou por S3 (`pmpu.incidentes`) | – |
+| Recebe | chamada das rotas S1 (temporizador configurável) e S3 (evento em `pmpu.incidentes`) a `SimuladorService.calcularPosicoes` | – |
 | Recebe | chamada da rota S2 (`CachePosicoes.atualizar`) após consumo de `pmpu.autocarros.posicoes` | `PosicaoAutocarro` (5.6) |
 | Recebe | HTTP `GET /api/simulador/posicoes` e `GET /api/simulador/stream` (do Painel Técnico) | – |
-| Entrega | resultado à rota S1 → Kafka `pmpu.autocarros.posicoes` (chave `autocarroId`) | lista de `PosicaoAutocarro` |
+| Entrega | resultado às rotas S1/S3 → Kafka `pmpu.autocarros.posicoes` (chave `autocarroId`) | lista de `PosicaoAutocarro` |
 | Entrega | HTTP `200` (`List<PosicaoAutocarro>`) e SSE `estado` / `posicao` / `ping` ao mapa do Painel | `PosicaoAutocarro` (5.6) |
 
 **Ficam de fora:** P1 (planeamento/mapa), P2 (MAP/NAP), P5 (tarifário), P6 (procura), App do passageiro, MAP e NAP.
@@ -156,33 +156,130 @@ Painel do técnico ──POST /api/incidentes──▶ IncidenteController
      ▶ RbacProtectionProxy (síncrono: pode mexer nesta linha?)  ── não ──▶ 403 + auditoria ACESSO_NEGADO
      ▶ IncidenteServiceImpl: valida o local (linha/sentido/paragem), grava em "incidentes" e responde 201 ao técnico
      ▶ R1 (Camel) ──▶ [pmpu.incidentes, chave=linhaId]
-     ▶ R2 (Camel): valida → ignora repetidos → calcula o efeito em cada paragem do percurso e gera
-                   1 aviso por poste afetado (Splitter) ──▶ [pmpu.postes.avisos, chave=posteId]
+     ▶ R2 (Camel, 3 consumidores): valida esquema/versão e local → ignora repetidos → calcula o efeito em cada
+                   paragem do percurso e gera 1 aviso por poste afetado (Splitter) ──▶ [pmpu.postes.avisos, chave=posteId]
+                   └─ Wire Tap ──▶ [pmpu.auditoria] (AVISOS_GERADOS)
      ▶ R3 (Camel) ▶ CentralAvisos.notificar()  (Observer)
      ▶ EcraPoste (um por browser ligado) ──SSE──▶ poste.html
-Erros (2 tentativas falhadas) ──▶ [pmpu.erros] (Dead Letter Channel)
-Auditoria (todas as operações) ──▶ [pmpu.auditoria] ──▶ tabela "auditoria"
+Erros (2 novas tentativas falhadas) ──▶ [pmpu.erros] (Dead Letter Channel E1) ──▶ E2 ──▶ [pmpu.auditoria] (DLQ_ERRO)
+Auditoria (AuditoriaService ▶ A1, Wire Tap da R2, E2) ──▶ [pmpu.auditoria] ──▶ A2 ──▶ tabela "auditoria"
 
 Simulador (P3):
-timer (15 s / 3 s demo) ou [pmpu.incidentes] (S3) ──▶ S1 (Camel) ▶ SimuladorService (Strategy)
-     ▶ Splitter ──▶ [pmpu.autocarros.posicoes, chave=autocarroId]
+timer (15 s / 3 s demo) ──▶ S1 (Camel) ▶ SimuladorService (Strategy) ▶ Splitter ──▶ [pmpu.autocarros.posicoes, chave=autocarroId]
+[pmpu.incidentes]       ──▶ S3 (Camel) ▶ SimuladorService (Strategy) ▶ Splitter ──▶ [pmpu.autocarros.posicoes, chave=autocarroId]
      ▶ S2 (Camel) ▶ CachePosicoes (ConcurrentHashMap) ──SSE (/api/simulador/stream)──▶ mapa Leaflet no painel.html
 ```
+
+### 3.1 Rotas Camel: só comunicam por tópicos
+
+O guião pede que **uma rota não chame outra diretamente**. Por isso nenhuma rota consome de um `direct:`/`seda:`
+para onde outra rota produz: entre rotas há sempre um tópico Kafka. Um serviço Java pode entregar uma mensagem
+a uma rota ou a um tópico com `ProducerTemplate` (é a entrada do pipeline, não uma rota a chamar outra).
+
+| Rota | Entrada | Faz | Saída |
+|---|---|---|---|
+| **R1** `R1-publicar-incidente` | `direct:publicar-incidente` (só o `IncidenteServiceImpl` escreve aqui) | chave = `linhaId`, JSON | Kafka `pmpu.incidentes` |
+| **R2** `R2-gerar-avisos` | Kafka `pmpu.incidentes` (grupo `pmpu-gerador-avisos`, 3 consumidores) | valida esquema/versão (`ValidadorEsquema`) e local (`GeradorAvisos.validarEvento`), Idempotent Consumer, `GeradorAvisos.gerar`, Wire Tap, Splitter | Kafka `pmpu.postes.avisos` (chave `posteId`); Wire Tap → Kafka `pmpu.auditoria` |
+| **R3** `R3-entregar-avisos` | Kafka `pmpu.postes.avisos` (grupo `pmpu-central-avisos`) | JSON → `AvisoPoste` | `CentralAvisos.notificar` (Observer) |
+| **E1** Dead Letter Channel | erro em R1, R2 ou R3 depois de 2 novas tentativas (500 ms) | monta a `MensagemRejeitada` (5.4) | Kafka `pmpu.erros` |
+| **E2** `E2-registar-erros` | Kafka `pmpu.erros` (grupo `pmpu-erros`) | `MensagemRejeitada` → `EventoAuditoria` `DLQ_ERRO` | Kafka `pmpu.auditoria` |
+| **A1** `A1-publicar-auditoria` | `direct:auditoria` (só o `AuditoriaService` escreve aqui) | JSON | Kafka `pmpu.auditoria` |
+| **A2** `A2-guardar-auditoria` | Kafka `pmpu.auditoria` (grupo `pmpu-auditoria`) | grava o registo | tabela `auditoria` |
+| **S1** `S1-publicar-posicoes` | temporizador `timer:simulador` (15 s / 3 s demo) | `SimuladorService.calcularPosicoes` (Strategy), Splitter | Kafka `pmpu.autocarros.posicoes` (chave `autocarroId`) |
+| **S2** `S2-consumir-posicoes` | Kafka `pmpu.autocarros.posicoes` (grupo `pmpu-simulador-mapa`) | `CachePosicoes.atualizar` | SSE do mapa |
+| **S3** `S3-reagir-incidente` | Kafka `pmpu.incidentes` (grupo `pmpu-simulador-incidentes`) | o mesmo cálculo da S1, logo a seguir a um imprevisto | Kafka `pmpu.autocarros.posicoes` |
+
+**O que mudou em relação à versão anterior** (que tinha ligações `direct:` entre rotas):
+- **A3** (`direct:auditar-avisos`) desapareceu: o **Wire Tap da R2** publica diretamente em `pmpu.auditoria`
+  (o `onPrepare` do Wire Tap transforma a cópia da lista de avisos no `EventoAuditoria` `AVISOS_GERADOS`).
+- **E1** deixou de ser uma rota (`direct:erro`): o **Dead Letter Channel** das rotas R1–R3 publica diretamente em
+  `pmpu.erros` (o `onPrepareFailure` monta a mensagem com a mensagem original, o motivo, o componente e o instante).
+- **E2** publica diretamente em `pmpu.auditoria` (antes enviava para `direct:auditoria`).
+- **S1**: o temporizador e o cálculo das posições ficam na mesma rota (antes eram duas, ligadas por `direct:simular-posicoes`).
+- **S3** faz o mesmo cálculo da S1 em vez de lhe enviar a mensagem (os passos comuns estão num método Java,
+  `SimuladorRoutes.calcularEPublicar`, que só serve para não repetir código na definição das duas rotas).
+- **R1** e **A1** mantêm-se: começam num `direct:`, mas só um serviço Java (`IncidenteServiceImpl` / `AuditoriaService`)
+  lá escreve.
+
+### 3.2 Réplicas da R2 (consumidores no mesmo grupo)
+
+A R2 lê `pmpu.incidentes` com **3 consumidores no mesmo grupo** (`pmpu-gerador-avisos`), com a opção
+`consumersCount` do componente Kafka do Camel. O número vem do `application.yml` (`pmpu.r2.consumidores: 3`).
+O tópico tem 3 partições e o Kafka dá a cada consumidor do grupo partições diferentes: cada consumidor fica com uma,
+e os imprevistos de linhas diferentes são tratados em paralelo. O log da R2 mostra a partição e o consumidor
+(thread) que tratou cada evento.
+
+**A ordem por linha mantém-se:** a R1 publica com chave = `linhaId`, por isso todos os eventos da mesma linha vão
+para a mesma partição; uma partição só é lida por um consumidor do grupo, um evento de cada vez. Um `ENCERRADO`
+nunca é tratado antes do `CRIADO` da mesma linha. Com mais de 3 consumidores, os que sobram ficam parados
+(para crescer mais é preciso aumentar o número de partições).
+
+**Teste de elasticidade (ferramenta de teste, fora do cenário):** com `pmpu.carga.ativo=true`, `POST /api/teste/carga?porSegundo=N&segundos=S`
+publica N imprevistos por segundo diretamente em `pmpu.incidentes` (pelas 6 linhas). O atraso lê-se em
+`GET /api/metricas/latencia` (desde o arranque, por isso reinicia-se a aplicação entre medições):
+```
+mvn spring-boot:run "-Dspring-boot.run.arguments=--pmpu.carga.ativo=true --pmpu.r2.consumidores=1"
+curl -X POST "http://localhost:8080/api/teste/carga?porSegundo=20&segundos=30"
+curl http://localhost:8080/api/metricas/latencia
+```
+e repete-se com `--pmpu.r2.consumidores=3`. Primeira medição (15/12, 20 imprevistos/s durante 10 s, portátil de
+desenvolvimento): a R2 tratou os 200 eventos em 14,8 s com 1 consumidor e em 12,8 s com 3. Só 2 dos 3 consumidores
+trabalharam, porque as chaves das 6 linhas caem em apenas 2 das 3 partições (o Kafka escolhe a partição pelo *hash*
+da chave), e o atraso até ao poste ficou dominado pela R3 (um só consumidor para ~430 avisos). Ou seja: as réplicas
+só ajudam até ao número de partições com chaves diferentes, e o passo seguinte seria replicar também a R3.
+Os eventos de carga não ficam na tabela `incidentes`, mas os avisos
+chegam aos ecrãs abertos: **não usar durante a demo**.
+
+### 3.3 Rastreio nos logs
+
+Cada rota escreve uma linha por passo importante, sempre com o **nome da rota** e o **`eventId`** (ou o `avisoId` /
+`autocarroId`). Para seguir um imprevisto desde o painel até ao poste, procura-se o `eventId` no log:
+```
+R1-publicar-incidente | eventId=6b1f… | CRIADO INC-3F9A12BC na linha L1 publicado em pmpu.incidentes
+R2-gerar-avisos       | eventId=6b1f… | recebido (linha L1, partição 2, consumidor "Camel (pmpu-camel) thread #12 - KafkaConsumer[pmpu.incidentes]")
+R2-gerar-avisos       | eventId=6b1f… | 3 avisos gerados -> [POSTE-GMR-03, POSTE-GMR-02, POSTE-GMR-01]
+R3-entregar-avisos    | eventId=6b1f… avisoId=6b1f…:POSTE-GMR-03 | entregue à CentralAvisos (CRIADO ATRASADO no POSTE-GMR-03)
+S3-reagir-incidente   | eventId=6b1f… | imprevisto detetado em pmpu.incidentes – a recalcular posições da frota
+```
+Um repetido aparece como `R2-gerar-avisos | eventId=… | repetido: ignorado`; uma mensagem rejeitada como
+`E1-dead-letter | eventId=… | mensagem rejeitada na R2-gerar-avisos -> pmpu.erros: <motivo>` e depois na E2.
+As rotas do simulador (S1, S2) escrevem uma linha por autocarro só em `DEBUG`, para não encher o log
+(`logging.level.S1-publicar-posicoes: DEBUG`).
 
 ## 4. Tópicos Kafka
 
 | Tópico | Chave | Produtor | Consumidor (grupo) | Conteúdo | Retenção |
 |---|---|---|---|---|---|
-| `pmpu.incidentes` | `linhaId` | R1 (`IncidenteServiceImpl`) | R2 (`pmpu-gerador-avisos`), S3 (`pmpu-simulador-incidentes`) | `EventoIncidente` | 7 dias |
+| `pmpu.incidentes` | `linhaId` | R1 (`IncidenteServiceImpl`) | R2 (`pmpu-gerador-avisos`, 3 consumidores), S3 (`pmpu-simulador-incidentes`) | `EventoIncidente` | 7 dias |
 | `pmpu.postes.avisos` | `posteId` | R2 | R3 → `CentralAvisos` (`pmpu-central-avisos`) | `AvisoPoste` | 1 dia |
-| `pmpu.autocarros.posicoes` | `autocarroId` | S1 (`SimuladorService`) | S2 → `CachePosicoes` (`pmpu-simulador-mapa`) | `PosicaoAutocarro` | 1 dia |
-| `pmpu.auditoria` | – | todos (via `AuditoriaService`) | A2 → tabela `auditoria` (`pmpu-auditoria`) | `EventoAuditoria` | 7 dias |
-| `pmpu.erros` | – | Dead Letter Channel (E1) | E2 → auditoria (`pmpu-erros`) | mensagem de erro | 30 dias |
+| `pmpu.autocarros.posicoes` | `autocarroId` | S1 e S3 (`SimuladorService`) | S2 → `CachePosicoes` (`pmpu-simulador-mapa`) | `PosicaoAutocarro` | 1 dia |
+| `pmpu.auditoria` | – | A1 (`AuditoriaService`), Wire Tap da R2, E2 | A2 → tabela `auditoria` (`pmpu-auditoria`) | `EventoAuditoria` | 7 dias |
+| `pmpu.erros` | – | Dead Letter Channel (E1) das rotas R1–R3 | E2 → `pmpu.auditoria` (`pmpu-erros`) | `MensagemRejeitada` | 30 dias |
 
 3 partições por tópico. A retenção é configurada no `docker-compose.yml` (serviço `kafka-init`, `retention.ms`);
 a justificação está na secção 7.2.
 
 ## 5. Mensagens (JSON)
+
+**Versão do esquema.** Todas as mensagens que passam nos tópicos começam com dois campos que dizem o formato:
+
+| Campo | Tipo | Exemplo | Para quê |
+|---|---|---|---|
+| `esquema` | string | `"EventoIncidente"` | nome do formato da mensagem |
+| `versao` | int | `1` | versão desse formato; sobe quando o formato muda de forma incompatível |
+
+| Mensagem | Tópico | `esquema` | `versao` |
+|---|---|---|---|
+| Evento de imprevisto (5.2) | `pmpu.incidentes` | `EventoIncidente` | 1 |
+| Aviso para o poste (5.3) | `pmpu.postes.avisos` (e SSE `aviso`/`estado`) | `AvisoPoste` | 1 |
+| Rejeição (5.4) | `pmpu.erros` | `MensagemRejeitada` | 1 |
+| Auditoria (5.5) | `pmpu.auditoria` | `EventoAuditoria` | 1 |
+| Posição de autocarro (5.6) | `pmpu.autocarros.posicoes` (e SSE `posicao`/`estado`) | `PosicaoAutocarro` | 1 |
+
+A rota **R2** só aceita `EventoIncidente` na versão 1 (`ValidadorEsquema`): um evento com esquema em falta, esquema
+desconhecido ou versão não suportada falha e vai para o Dead Letter Channel (`pmpu.erros`), como uma linha que não existe.
+No código, cada mensagem é um `record` Java com as constantes `ESQUEMA` e `VERSAO`, e um construtor que as preenche.
+Os pedidos HTTP do painel (5.1) não levam versão: não passam em tópicos.
 
 ### 5.1 Entrada – pedido do técnico (`POST /api/incidentes`)
 ```json
@@ -260,6 +357,8 @@ as viagens afetadas são as que passam em Gualtar (o local) entre as 10:00 e as 
 ### 5.2 Evento – tópico `pmpu.incidentes`
 ```json
 {
+  "esquema": "EventoIncidente",
+  "versao": 1,
   "eventId": "6b1f0a52-8c3e-4c7e-9a51-2f0d7a1b9c11",
   "acao": "CRIADO",
   "incidenteId": "INC-3F9A12BC",
@@ -289,6 +388,8 @@ das 10:00 (autocarro AA-11-BG), registado às 10:05, a partir de Caldas das Taip
 (`fim` = chegada ao Toural, 10:40, + 15 min = 10:55):
 ```json
 {
+  "esquema": "AvisoPoste",
+  "versao": 1,
   "avisoId": "6b1f0a52-8c3e-4c7e-9a51-2f0d7a1b9c11:POSTE-GMR-02",
   "eventId": "6b1f0a52-8c3e-4c7e-9a51-2f0d7a1b9c11",
   "posteId": "POSTE-GMR-02",
@@ -327,17 +428,31 @@ que o afetam, **recalculados nesse momento**.
 ### 5.4 Erro – tópico `pmpu.erros` (Dead Letter Channel)
 ```json
 {
+  "esquema": "MensagemRejeitada",
+  "versao": 1,
   "erro": "MENSAGEM_REJEITADA",
   "motivo": "Linha desconhecida: L9",
+  "componente": "(P4) Imprevistos e Postes {O3.2.1.c}",
   "rotaOrigem": "R2-gerar-avisos",
-  "mensagemOriginal": "{\"eventId\":\"0c4e…\",\"acao\":\"CRIADO\",\"linhaId\":\"L9\", …}",
+  "eventId": "0c4e…",
+  "mensagemOriginal": "{\"esquema\":\"EventoIncidente\",\"versao\":1,\"eventId\":\"0c4e…\",\"acao\":\"CRIADO\",\"linhaId\":\"L9\", …}",
   "timestamp": 1797502801500
 }
 ```
+| Campo | Conteúdo |
+|---|---|
+| `motivo` | a mensagem da exceção (ex.: `Linha desconhecida: L9`, `Versão não suportada do esquema EventoIncidente: 2 (suportadas: [1]).`) |
+| `componente` | componente do deployment onde falhou: `(P4) Imprevistos e Postes {O3.2.1.c}` (R1, R2) ou `Painel Digital e Heartbeat {O3.2.2.i}` (R3) |
+| `rotaOrigem` | rota Camel onde falhou |
+| `eventId` | `eventId` da mensagem original, se for JSON com esse campo (senão `null`) |
+| `mensagemOriginal` | a mensagem tal como chegou (o Dead Letter Channel usa `useOriginalMessage`) |
+| `timestamp` | instante (ms) em que foi rejeitada |
 
 ### 5.5 Auditoria – tópico `pmpu.auditoria`
 ```json
 {
+  "esquema": "EventoAuditoria",
+  "versao": 1,
   "acao": "ACESSO_NEGADO",
   "autor": "tecnico.barcelos",
   "municipio": "Barcelos",
@@ -353,9 +468,11 @@ Os registos ficam na tabela `auditoria` (`GET /api/auditoria`). O encerramento a
 
 ### 5.6 Posição de autocarro – tópico `pmpu.autocarros.posicoes` e evento SSE `posicao`
 Publicada periodicamente pela rota S1 (por defeito a cada 15 s para cumprir o RNF03; ajustável para 3 s em modo demo em
-`pmpu.simulador.intervalo-ms`) e recalculada imediatamente quando chega um evento a `pmpu.incidentes` (rota S3).
+`pmpu.simulador.intervalo-ms`) e recalculada imediatamente pela rota S3 quando chega um evento a `pmpu.incidentes`.
 ```json
 {
+  "esquema": "PosicaoAutocarro",
+  "versao": 1,
   "autocarroId": "AA-11-BG",
   "linhaId": "L1",
   "sentido": "IDA",
@@ -385,10 +502,10 @@ Publicada periodicamente pela rota S1 (por defeito a cada 15 s para cumprir o RN
 | Situação | O que acontece | Onde |
 |---|---|---|
 | **Repetida** (o mesmo evento chega 2×) | Ignorada: cada evento tem `eventId` único; a R2 usa o EIP **Idempotent Consumer**; o ecrã guarda os `avisoId` já mostrados | `IncidentesRoutes` (R2), `EcraPoste`, `poste.html` |
-| **Fora de ordem** | A chave do Kafka garante ordem: mesma linha → mesma partição (`pmpu.incidentes`), mesmo poste → mesma partição (`pmpu.postes.avisos`). Assim um `ENCERRADO` nunca passa à frente do `CRIADO` | R1, R2 |
+| **Fora de ordem** | A chave do Kafka garante ordem: mesma linha → mesma partição (`pmpu.incidentes`), mesmo poste → mesma partição (`pmpu.postes.avisos`). Cada partição é lida por um só dos 3 consumidores da R2 (secção 3.2). Assim um `ENCERRADO` nunca passa à frente do `CRIADO` | R1, R2 |
 | **Atrasada** | O ecrã compara `criadoEm`: um aviso mais antigo do que o que já está no ecrã para o mesmo imprevisto é ignorado | `poste.html` |
 | **Poste offline** | A notificação a esse ecrã falha e ele é removido da `CentralAvisos`; os outros continuam (RNF11). Ao religar, recebe o evento `estado` com os imprevistos ativos (não perde nada) | `CentralAvisos`, `EcraPoste`, `PosteController` |
-| **Mensagem inválida** | 2 tentativas; depois vai para `pmpu.erros` (Dead Letter Channel) e fica registada na auditoria | `IncidentesRoutes`, `AuditoriaRoutes` |
+| **Mensagem inválida** (local inválido, esquema desconhecido, versão não suportada, JSON partido) | 2 novas tentativas; depois vai para `pmpu.erros` (Dead Letter Channel) e fica registada na auditoria | `ValidadorEsquema`, `IncidentesRoutes`, `AuditoriaRoutes` (E2) |
 
 ## 7. Persistência (o que se guarda)
 
@@ -441,9 +558,9 @@ permanente fica sempre numa tabela, por isso a retenção dos tópicos é curta.
 | `auditoria` | PostgreSQL | (P7) rota A2 – único escritor | `GET /api/auditoria` (Painel) | Para sempre: só se acrescenta, nunca se altera nem apaga (RNF10) |
 | `pmpu.incidentes` | Kafka | R1 (P4) | R2 | **7 dias** – permite voltar a processar os eventos se a R2 estiver parada; a fonte de verdade é a tabela `incidentes` |
 | `pmpu.postes.avisos` | Kafka | R2 | R3 | **1 dia** – um aviso só vale enquanto o imprevisto está ativo (≤ 12 h); um ecrã que religa não lê o tópico, recebe o estado recalculado a partir da tabela |
-| `pmpu.autocarros.posicoes` | Kafka | S1 (P3) | S2 | **1 dia** – telemetria efémera de posições; o estado atual fica na `CachePosicoes` em memória e é recalculado no ciclo seguinte |
-| `pmpu.auditoria` | Kafka | `AuditoriaService` (A1) | A2 | **7 dias** – é só o caminho até à tabela `auditoria`, que guarda tudo |
-| `pmpu.erros` | Kafka | Dead Letter Channel (E1) | E2 | **30 dias** – tempo para analisar as mensagens rejeitadas (o resumo fica na auditoria) |
+| `pmpu.autocarros.posicoes` | Kafka | S1 e S3 (P3) | S2 | **1 dia** – telemetria efémera de posições; o estado atual fica na `CachePosicoes` em memória e é recalculado no ciclo seguinte |
+| `pmpu.auditoria` | Kafka | A1 (`AuditoriaService`), Wire Tap da R2, E2 | A2 | **7 dias** – é só o caminho até à tabela `auditoria`, que guarda tudo |
+| `pmpu.erros` | Kafka | Dead Letter Channel (E1) das rotas R1–R3 | E2 | **30 dias** – tempo para analisar as mensagens rejeitadas (o resumo fica na auditoria) |
 | Última posição por autocarro | memória (`CachePosicoes`) | S2 (P3) | `SimuladorController` (Painel) | Enquanto a aplicação estiver a correr (substituída a cada ciclo de simulação) |
 | Ecrãs ligados (observadores) | memória (`CentralAvisos`) | `PosteController` | `CentralAvisos` | Enquanto a ligação SSE estiver aberta |
 | `eventId` já processados | memória (Idempotent Consumer da R2) | R2 | R2 | Os últimos 1000; perdem-se ao reiniciar (o Kafka guarda o *offset* do grupo, por isso os eventos antigos não voltam a ser lidos) |
@@ -490,6 +607,7 @@ Diagramas: Observer em `06-poste-classes`, Protection Proxy em `02-p7-rbac-audit
 | GET | `/api/auditoria` | Últimos registos de auditoria |
 | GET | `/api/simulador/posicoes` | Última posição conhecida de cada autocarro em circulação (P3) |
 | GET (SSE) | `/api/simulador/stream` | Fluxo em tempo real de posições (`estado` inicial + `posicao` + `ping`) para o mapa do Painel |
+| POST | `/api/teste/carga?porSegundo=N&segundos=S` | **Só para testes** (com `pmpu.carga.ativo=true`): publica N imprevistos/s em `pmpu.incidentes` (secção 3.2) |
 
 ## 10. Guião da demo (ajustável)
 
@@ -525,4 +643,10 @@ Ecrãs a abrir (um por PC), todos na **linha L1** ou perto dela, para se ver o "
    encerra-se sozinho (registo: "encerrado automaticamente (fim do período)") e os ecrãs voltam ao normal.
 7. **Fim manual:** encerrar os restantes imprevistos → os ecrãs voltam ao horário normal.
 8. **Bastidores:** Kafka UI (http://localhost:8090), tópico `pmpu.postes.avisos`: um aviso por paragem afetada, com
-   `ambito`, `efeito` e só as `passagens` afetadas; `/api/auditoria` com os registos.
+   `esquema`/`versao`, `ambito`, `efeito` e só as `passagens` afetadas; `/api/auditoria` com os registos. No log da
+   aplicação, procurar o `eventId` do imprevisto: R1 → R2 (com a partição e o consumidor) → R3, uma linha por poste.
+9. **Mensagem inválida:** na Kafka UI, tópico `pmpu.incidentes` → "Produce Message", com chave `L9` e um
+   `EventoIncidente` com `"linhaId": "L9"` (ou `"versao": 2`) → depois das 2 novas tentativas aparece em `pmpu.erros`
+   uma `MensagemRejeitada` com o motivo, e no registo de atividade do painel "Erro no processamento". Nenhum ecrã muda.
+   Exemplo de valor:
+   `{"esquema":"EventoIncidente","versao":1,"eventId":"teste-l9-1","acao":"CRIADO","incidenteId":"INC-TESTE","linhaId":"L9","sentido":"IDA","posteId":"POSTE-GMR-03","tipo":"ATRASO","atrasoMin":5,"ambito":"PERIODO","inicio":0,"fim":0,"criadoEm":0}`

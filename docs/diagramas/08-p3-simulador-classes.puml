@@ -59,6 +59,8 @@ package "(P3) Simulador Sintético" {
   end note
 
   class PosicaoAutocarro <<record>> {
+    esquema : String = "PosicaoAutocarro"
+    versao : int = 1
     autocarroId : String
     linhaId : String
     sentido : Sentido
@@ -107,9 +109,10 @@ package "(P3) Simulador Sintético" {
 }
 
 class SimuladorRoutes <<Apache Camel (DC01)>> {
-  S1-timer-simulador / S1-publicar-posicoes
+  {field} S1-publicar-posicoes (timer + cálculo)
   S2-consumir-posicoes
-  S3-reagir-incidente
+  {field} S3-reagir-incidente (mesmo cálculo)
+  - calcularEPublicar(RouteDefinition)
 }
 
 class RedeService <<rede {O2.1.1.d}>> {
@@ -133,7 +136,7 @@ PosicaoSimuladaStrategy --> RedeService
 PosicaoSimuladaStrategy --> IncidenteRepository
 CalculadorPosicaoStrategy ..> PosicaoAutocarro
 PosicaoAutocarro --> EstadoAutocarro
-SimuladorRoutes --> SimuladorService : S1 calcula
+SimuladorRoutes --> SimuladorService : S1 e S3 calculam
 SimuladorRoutes --> CachePosicoes : S2 atualiza
 SimuladorController --> CachePosicoes
 CachePosicoes o-- "0..*" PosicaoAutocarro
