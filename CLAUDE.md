@@ -54,9 +54,11 @@ P3 (simulador) é **extra opcional** – ver "Plano".
    O projeto foi escrito sem ser compilado – espera-se alguns ajustes.
 2. ~~**Passar a rede para a base de dados**~~ (feito): tabelas `linhas`, `postes`, `linha_paragem`, `partidas`, `tecnicos`,
    `autocarros` (além de `incidentes` e `auditoria`); `rede.json` só enche as tabelas vazias. Imprevistos localizados.
-3. Testar o guião da demo (`docs/contratos.md`, secção 10) e os testes (`mvn test`: 50 testes, incluindo
-   `RotasCamelTest` – R2/R3 com camel-test, AdviceWith e endpoints mock, sem Docker).
+3. Testar o guião da demo (`docs/contratos.md`, secção 10) e os testes (`mvn test`: 52 testes, incluindo
+   `RotasCamelTest` – R2/R3 com camel-test, AdviceWith e endpoints mock, sem Docker – e `RecombinacaoCamelTest`).
    Teste de elasticidade (só para medir, não na demo): `pmpu.carga.ativo=true` + `POST /api/teste/carga` (contratos 3.2).
+   Teste de recombinação (Pipes and Filters): interruptor `pmpu.recombinacao.ativo` (rota R2b entre a R2 e a R3,
+   tópico `pmpu.postes.avisos.filtrados`), **desligado na demo** (contratos 3.4).
 4. **Extra, só se 1–3 estiverem prontos:** P3 simples – temporizador que move autocarros simulados ao longo das linhas,
    publica posições num tópico Kafka, mapa no painel do técnico (ex.: Leaflet); um imprevisto atrasa os autocarros da linha
    e os postes mostram o ETA recalculado. Cálculo da posição como **Strategy** (simulada agora, GPS real no futuro).

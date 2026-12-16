@@ -25,7 +25,7 @@ services:
 
   kafka-init:
     # Cria os tópicos do cenário com as partições certas e a retenção de cada um (corre uma vez e termina).
-    # Retenção (docs/contratos.md, secção 7.2): incidentes 7 dias · avisos 1 dia · posicoes 1 dia · auditoria 7 dias · erros 30 dias.
+    # Retenção (docs/contratos.md, secção 7.2): incidentes 7 dias · avisos 1 dia · avisos.filtrados 1 dia (teste de recombinação) · posicoes 1 dia · auditoria 7 dias · erros 30 dias.
     # O "--alter" aplica a retenção também a tópicos que já existiam (ex.: criados pela aplicação).
     image: apache/kafka:3.9.0
     container_name: pmpu-kafka-init
@@ -35,7 +35,7 @@ services:
     command:
       - |
         sleep 8
-        for par in pmpu.incidentes:604800000 pmpu.postes.avisos:86400000 pmpu.autocarros.posicoes:86400000 pmpu.auditoria:604800000 pmpu.erros:2592000000; do
+        for par in pmpu.incidentes:604800000 pmpu.postes.avisos:86400000 pmpu.postes.avisos.filtrados:86400000 pmpu.autocarros.posicoes:86400000 pmpu.auditoria:604800000 pmpu.erros:2592000000; do
           t=$${par%%:*}
           ms=$${par##*:}
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists --topic $$t --partitions 3 --replication-factor 1

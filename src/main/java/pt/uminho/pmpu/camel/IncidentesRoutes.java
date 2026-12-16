@@ -53,6 +53,10 @@ public class IncidentesRoutes extends RouteBuilder {
     @Value("${pmpu.topicos.avisos}")
     private String topicoAvisos;
 
+    /** Entrada da R3: pmpu.postes.avisos, ou pmpu.postes.avisos.filtrados se o teste de recombinação estiver ligado. */
+    @Value("#{${pmpu.recombinacao.ativo:false} ? '${pmpu.topicos.avisos-filtrados}' : '${pmpu.topicos.avisos}'}")
+    private String topicoEntradaR3;
+
     @Value("${pmpu.topicos.auditoria}")
     private String topicoAuditoria;
 
@@ -149,7 +153,7 @@ public class IncidentesRoutes extends RouteBuilder {
                 .end();          // fim do idempotentConsumer
 
         // R3 – Entregar avisos: lê os avisos e notifica os observadores (Observer)
-        from("kafka:" + topicoAvisos + "?groupId=pmpu-central-avisos&autoOffsetReset=earliest")
+        from("kafka:" + topicoEntradaR3 + "?groupId=pmpu-central-avisos&autoOffsetReset=earliest")
                 .routeId("R3-entregar-avisos")
                 .unmarshal().json(JsonLibrary.Jackson, AvisoPoste.class)
                 .process(ex -> {

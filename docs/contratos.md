@@ -246,12 +246,49 @@ Um repetido aparece como `R2-gerar-avisos | eventId=… | repetido: ignorado`; u
 As rotas do simulador (S1, S2) escrevem uma linha por autocarro só em `DEBUG`, para não encher o log
 (`logging.level.S1-publicar-posicoes: DEBUG`).
 
+### 3.4 Teste de recombinação
+
+**O que é:** prova da propriedade 5 do Pipes and Filters do M2 (recombinação): insere-se um filter novo entre a R2 e
+a R3 sem mudar a lógica das rotas existentes. O filter é a rota **R2b** `R2b-monitorizar-avisos`
+(`RecombinacaoRoutes.java`): lê `pmpu.postes.avisos` (grupo próprio, `pmpu-monitor-avisos`), conta os avisos por
+poste, escreve no log o nome da rota, o `eventId`, o `avisoId` e a contagem, e publica o aviso **sem o alterar** em
+`pmpu.postes.avisos.filtrados`, com a mesma chave (`posteId`).
+```
+desligado (por defeito):  R2 → [pmpu.postes.avisos] → R3
+ligado:                   R2 → [pmpu.postes.avisos] → R2b → [pmpu.postes.avisos.filtrados] → R3
+```
+**Como ligar/desligar:** interruptor `pmpu.recombinacao.ativo` no `application.yml` (`false` por defeito e na demo).
+Com `false` a R2b existe mas não arranca ("Disabled" no arranque) e a R3 lê `pmpu.postes.avisos`; com `true` a R2b
+arranca e a R3 lê `pmpu.postes.avisos.filtrados`. Sem mexer no ficheiro:
+`mvn spring-boot:run "-Dspring-boot.run.arguments=--pmpu.recombinacao.ativo=true"`.
+O tópico novo é criado pelo `kafka-init` (3 partições, 1 dia, como `pmpu.postes.avisos`).
+
+**O que mudou nas rotas existentes:** a R2 e a R3 usavam a mesma propriedade (`pmpu.topicos.avisos`). A R2 continua
+igual (escreve em `pmpu.topicos.avisos`); na R3 só mudou o tópico de entrada, que passou a ser um campo próprio
+(`topicoEntradaR3`) escolhido pela configuração: `pmpu.topicos.avisos` ou `pmpu.topicos.avisos-filtrados`,
+consoante o interruptor. Em `IncidentesRoutes.java` são 4 linhas acrescentadas e 1 alterada; a lógica da R2 e da R3
+não mudou. A R3 deixa de saber de onde vêm os avisos: basta-lhe que sejam `AvisoPoste` com chave `posteId`.
+
+**Resultado (16/12):** `mvn test` com 52 testes a passar (os 50 anteriores e 2 novos em `RecombinacaoCamelTest`: o
+aviso sai igual e com a mesma chave no tópico novo; com o interruptor ligado a R3 lê o tópico novo). Teste manual
+com um atraso na L1 (Caldas das Taipas): com `false` tudo igual a antes (R1 → R2 → R3, Taipas recebe o aviso,
+Gualtar não muda, tópico novo vazio); com `true` o log mostra R1 → R2 → R2b → R3 com o mesmo `eventId`, os postes
+recebem os avisos (criar e encerrar), `pmpu.postes.avisos.filtrados` tem as mensagens iguais às de
+`pmpu.postes.avisos` (mesma chave, partição e corpo) e a R2b acrescenta poucos milissegundos (~5 ms por aviso).
+
+**Cuidado ao mudar o interruptor:** cada consumidor guarda no Kafka onde ficou. Na primeira vez que se liga, a R2b
+começa nos avisos novos (`autoOffsetReset=latest`), mas ao voltar a `false` a R3 retomaria `pmpu.postes.avisos` onde
+tinha ficado e voltaria a entregar os avisos do ensaio. Depois de um ensaio, com a aplicação parada, avança-se a R3:
+`kafka-consumer-groups.sh --group pmpu-central-avisos --topic pmpu.postes.avisos --reset-offsets --to-latest --execute`
+(dentro do contentor `pmpu-kafka`).
+
 ## 4. Tópicos Kafka
 
 | Tópico | Chave | Produtor | Consumidor (grupo) | Conteúdo | Retenção |
 |---|---|---|---|---|---|
 | `pmpu.incidentes` | `linhaId` | R1 (`IncidenteServiceImpl`) | R2 (`pmpu-gerador-avisos`, 3 consumidores), S3 (`pmpu-simulador-incidentes`) | `EventoIncidente` | 7 dias |
-| `pmpu.postes.avisos` | `posteId` | R2 | R3 → `CentralAvisos` (`pmpu-central-avisos`) | `AvisoPoste` | 1 dia |
+| `pmpu.postes.avisos` | `posteId` | R2 | R3 → `CentralAvisos` (`pmpu-central-avisos`); com o teste de recombinação, R2b (`pmpu-monitor-avisos`) | `AvisoPoste` | 1 dia |
+| `pmpu.postes.avisos.filtrados` | `posteId` | R2b (só com `pmpu.recombinacao.ativo=true`, secção 3.4) | R3 (`pmpu-central-avisos`), só com o interruptor ligado | `AvisoPoste` (igual) | 1 dia |
 | `pmpu.autocarros.posicoes` | `autocarroId` | S1 e S3 (`SimuladorService`) | S2 → `CachePosicoes` (`pmpu-simulador-mapa`) | `PosicaoAutocarro` | 1 dia |
 | `pmpu.auditoria` | – | A1 (`AuditoriaService`), Wire Tap da R2, E2 | A2 → tabela `auditoria` (`pmpu-auditoria`) | `EventoAuditoria` | 7 dias |
 | `pmpu.erros` | – | Dead Letter Channel (E1) das rotas R1–R3 | E2 → `pmpu.auditoria` (`pmpu-erros`) | `MensagemRejeitada` | 30 dias |

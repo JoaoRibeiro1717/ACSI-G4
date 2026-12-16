@@ -25,7 +25,10 @@ camel:
 pmpu:
   topicos:
     incidentes: pmpu.incidentes
+    # Saída da R2. A R3 lê este tópico, ou o avisos-filtrados se o teste de recombinação estiver ligado.
     avisos: pmpu.postes.avisos
+    # Saída da R2b (só com pmpu.recombinacao.ativo = true)
+    avisos-filtrados: pmpu.postes.avisos.filtrados
     posicoes: pmpu.autocarros.posicoes
     auditoria: pmpu.auditoria
     erros: pmpu.erros
@@ -33,6 +36,10 @@ pmpu:
     # Réplicas da rota R2: consumidores no mesmo grupo (pmpu-gerador-avisos), um por partição de pmpu.incidentes
     # (3 partições). Para o teste de elasticidade, comparar com 1.
     consumidores: 3
+  recombinacao:
+    # Teste de recombinação do pipeline (Pipes and Filters): com true arranca a R2b entre a R2 e a R3
+    # (R2 → pmpu.postes.avisos → R2b → pmpu.postes.avisos.filtrados → R3). Desligado na demo.
+    ativo: false
   carga:
     # Ferramenta de teste de elasticidade (POST /api/teste/carga). Desligada: não usar durante a demo.
     ativo: false
